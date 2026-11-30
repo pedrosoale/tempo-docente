@@ -245,7 +245,7 @@ test("cada item mostra código, texto integral, etapa/ano, eixo e objeto de conh
   for (const h of habilidades) assert.ok(texto.includes(h.texto), `texto de ${h.codigo}`);
   const contexto = (h) => ({ "educacao-infantil": "Educação Infantil", "anos-iniciais": "Ensino Fundamental · Anos Iniciais", "anos-finais": "Ensino Fundamental · Anos Finais", "ensino-medio": "Ensino Médio" })[h.escopo];
   for (const h of habilidades) {
-    const bloco = texto.split(`<code class="comp-codigo">${h.codigo}</code>`)[1]?.split('<li class="comp-item"')[0] ?? "";
+    const bloco = texto.split(`<code class="comp-codigo">${h.codigo}</code>`)[1]?.split('<article class="comp-item ')[0] ?? "";
     assert.ok(bloco.includes(contexto(h)), `etapa de ${h.codigo}`);
     if (h.ano) assert.ok(bloco.includes(`· ${h.ano}</span>`), `ano de ${h.codigo}`);
     if (h.bloco_anos) assert.ok(bloco.includes(`· ${h.bloco_anos}</span>`), `bloco de ${h.codigo}`);
@@ -264,7 +264,7 @@ test("Educação Infantil não tem explicação, objeto nem ano: só exemplos; o
   const ei = porEscopo("educacao-infantil");
   assert.equal(ei.length, 11);
   assert.ok(ei.every((h) => h.explicacao === null && h.exemplos.length > 0 && h.eixo && !h.objeto_conhecimento && !h.ano));
-  const secoes = principal(todas.html).split('<li class="comp-item"').slice(1);
+  const secoes = principal(todas.html).split('<article class="comp-item ').slice(1);
   assert.equal(secoes.length, 141);
   for (const secao of secoes) {
     const codigo = secao.match(/<code class="comp-codigo">([A-Z0-9]+)<\/code>/)[1];
@@ -298,15 +298,15 @@ test("divergências do documento oficial preservadas: EF05CO06/07 (conteúdo pos
     for (const nota of por(c).notas_documentais) assert.ok(texto.includes(`Nota sobre o documento oficial: ${nota}`), c);
   }
   // Mantida a associação posicional impressa: nada foi trocado entre as duas habilidades.
-  const bloco06 = decodificar(principal(todas.html)).split('<code class="comp-codigo">EF05CO06</code>')[1].split('<li class="comp-item"')[0];
+  const bloco06 = decodificar(principal(todas.html)).split('<code class="comp-codigo">EF05CO06</code>')[1].split('<article class="comp-item ')[0];
   assert.ok(bloco06.includes(por("EF05CO06").explicacao) && !bloco06.includes(por("EF05CO07").explicacao));
   const ef69 = por("EF69CO01");
   assert.equal(ef69.explicacao, ef69.exemplos.join(" "));
-  const bloco69 = decodificar(principal(todas.html)).split('<code class="comp-codigo">EF69CO01</code>')[1].split('<li class="comp-item"')[0];
+  const bloco69 = decodificar(principal(todas.html)).split('<code class="comp-codigo">EF69CO01</code>')[1].split('<article class="comp-item ')[0];
   assert.equal(ocorrencias(bloco69, ef69.explicacao), 2, "explicação e exemplo idênticos aparecem os dois, como impressos");
   assert.ok(!por("EF06CO01").texto.endsWith("."));
   assert.ok(decodificar(principal(todas.html)).includes(`${por("EF06CO01").texto}</p>`), "sem ponto final inventado");
-  const bloco05 = principal(todas.html).split('<code class="comp-codigo">EM13CO05</code>')[1].split('<li class="comp-item"')[0];
+  const bloco05 = principal(todas.html).split('<code class="comp-codigo">EM13CO05</code>')[1].split('<article class="comp-item ')[0];
   assert.match(bloco05, /<a href="\/bncc\/em13mat315">EM13MAT315<\/a>/);
   assert.match(bloco05, /não uma equivalência/);
 });
@@ -342,8 +342,11 @@ test("filtro por ano/bloco: um ano inclui as habilidades do bloco que o contém;
 });
 
 test("filtro por eixo e por competência específica", async () => {
+  // O eixo só vale nas etapas que o mostram (Educação Infantil e Ensino Fundamental): sempre junto de uma etapa.
   for (const [slug, eixo] of [["pensamento-computacional", "Pensamento Computacional"], ["mundo-digital", "Mundo Digital"], ["cultura-digital", "Cultura Digital"]]) {
-    assert.deepEqual((await todosOsCodigos(`/bncc/computacao?eixo=${slug}`)).sort(), habilidades.filter((h) => h.eixo === eixo).map((h) => h.codigo).sort(), slug);
+    for (const escopo of ["educacao-infantil", "anos-iniciais", "anos-finais"]) {
+      assert.deepEqual((await todosOsCodigos(`/bncc/computacao?etapa=${escopo}&eixo=${slug}`)).sort(), porEscopo(escopo).filter((h) => h.eixo === eixo).map((h) => h.codigo).sort(), `${escopo} ${slug}`);
+    }
   }
   const porComp = { 1: 6, 2: 2, 3: 3, 4: 5, 5: 2, 6: 4, 7: 4 };
   for (const [n, total] of Object.entries(porComp)) {
@@ -519,10 +522,11 @@ test("premissas (4) e competências (7 do Ensino Fundamental, 7 do Ensino Médio
 
   assert.equal((principal(pagina1.html).match(/<details class="comp-docs-bloco"/g) ?? []).length, 3);
   assert.equal((principal(pagina1.html).match(/<ol class="comp-docs-lista"/g) ?? []).length, 3);
-  // Separadas dos resultados: ficam antes do formulário e do bloco de resultados.
+  // Separadas dos resultados (e, desde a Rodada 40, abaixo da consulta, como na BNCC curricular): o painel de filtros
+  // vem antes do bloco de resultados e as premissas/competências depois dele.
   const html = principal(pagina1.html);
-  assert.ok(html.indexOf("comp-docs-bloco") < html.indexOf('<form class="comp-form"'));
   assert.ok(html.indexOf('<form class="comp-form"') < html.indexOf('id="resultados"'));
+  assert.ok(html.indexOf('id="resultados"') < html.indexOf("comp-docs-bloco"));
 });
 
 test("a página sem filtros mostra o resumo por etapa (11 / 50 / 54 / 26) com links compartilháveis e nenhum resultado", () => {
@@ -535,16 +539,23 @@ test("a página sem filtros mostra o resumo por etapa (11 / 50 / 54 / 26) com li
 });
 
 // ---- funciona sem JavaScript, sem fetch, sem dados públicos ------------------------------------------------------------------
-test("a consulta é um formulário GET (funciona sem JavaScript), com rótulos associados e sem ação por script", () => {
+test("a consulta é um formulário GET (funciona sem JavaScript), com rótulos associados e sem ação por script", async () => {
   const html = principal(base.html);
   const form = html.match(/<form[^>]*class="comp-form"[^>]*>/)?.[0] ?? "";
   assert.match(form, /method="get"/);
   assert.match(form, /action="\/bncc\/computacao#resultados"/);
-  for (const id of ["comp-q", "comp-etapa", "comp-ano", "comp-eixo", "comp-competencia"]) {
+  // Rodada 40: sem etapa específica o painel só tem busca e etapa; eixo, ano e competência aparecem por etapa
+  // (cobertos em tests/bncc-computacao-filtros-etapa.test.mjs).
+  for (const id of ["comp-q", "comp-etapa"]) {
     assert.match(html, new RegExp(`<label for="${id}">`), id);
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
-  for (const nome of ["q", "etapa", "ano", "eixo", "competencia"]) assert.match(html, new RegExp(`name="${nome}"`));
+  for (const nome of ["q", "etapa"]) assert.match(html, new RegExp(`name="${nome}"`));
+  for (const [caminho, id, nome] of [["?etapa=anos-iniciais", "comp-eixo", "eixo"], ["?etapa=ensino-medio", "comp-competencia", "competencia"]]) {
+    const pagina = principal((await render(`/bncc/computacao${caminho}`)).html);
+    assert.match(pagina, new RegExp(`<label for="${id}">`), id);
+    assert.match(pagina, new RegExp(`<select id="${id}" name="${nome}"`), id);
+  }
   assert.doesNotMatch(html, /onclick=|onsubmit=|javascript:/i);
 });
 
@@ -552,19 +563,22 @@ test("valores atuais permanecem nos campos (URL compartilhada reabre a mesma con
   const { html } = await render("/bncc/computacao?etapa=anos-finais&ano=7&eixo=mundo-digital&q=redes");
   const m = principal(html);
   assert.match(m, /<option value="anos-finais" selected="">/);
-  assert.match(m, /<option value="7" selected="">/);
+  // O ano é um botão do painel (Rodada 40): o 7º fica ativo e com aria-pressed.
+  assert.match(m, /<button [^>]*value="7"[^>]*class="active"[^>]*aria-pressed="true"[^>]*>7º ano<\/button>/);
   assert.match(m, /<option value="mundo-digital" selected="">/);
   assert.match(m, /name="q"[^>]*value="redes"/);
 });
 
-test("nenhum fetch/XHR público para data/bncc/**: a rota é server-side, sem componente cliente, e o HTML não referencia os JSONs", () => {
+test("nenhum fetch/XHR público para data/bncc/**: a consulta é server-side (um único Client Component, o do formulário) e o HTML não referencia os JSONs", () => {
   const dir = join(RAIZ, "app", "(bncc-computacao)");
   const fontes = [...arquivosDe(dir), join(RAIZ, "lib", "bncc", "computacao-consulta.ts")].filter((f) => /\.(ts|tsx)$/.test(f));
   assert.ok(fontes.length >= 5);
   for (const f of fontes) {
     const s = readFileSync(f, "utf-8");
-    assert.doesNotMatch(s, /\bfetch\s*\(|XMLHttpRequest|axios|useEffect|\bdata\/bncc\b/, f);
-    assert.doesNotMatch(s, /^["']use client["']/m, f);
+    assert.doesNotMatch(s, /\bfetch\s*\(|XMLHttpRequest|axios|\bdata\/bncc\b/, f);
+    // A página inteira é Server Component; o único Client Component da rota é o que envolve o <form> do painel (melhoria progressiva).
+    if (f.endsWith("FormularioDoPainel.tsx")) assert.match(s, /^["']use client["'];/m, f);
+    else assert.doesNotMatch(s, /^["']use client["']|useEffect/m, f);
   }
   assert.doesNotMatch(todas.html, /data\/bncc|computacao-(educacao|anos|ensino)/);
   assert.ok(!existsSync(join(RAIZ, "public", "data", "bncc")));
@@ -636,7 +650,7 @@ test("sem regressão: /, /bncc, /saeb, /saeb/matriz e /saresp continuam 200 com 
 
 // ---- paginação server-side por GET (Rodada 35, sub-rodada de correção) ------------------------------------------------------------
 const TAMANHO_PAGINA = 24;
-const itensDe = (html) => (resultadosDe(html).match(/<li class="comp-item"/g) ?? []).length;
+const itensDe = (html) => (resultadosDe(html).match(/<article class="comp-item/g) ?? []).length;
 const textoFinal = "Habilidades, objetivos, explicações e exemplos foram transcritos do documento oficial e conferidos com ele página a página. Normalizações apenas tipográficas e divergências do próprio documento são sinalizadas nesta consulta.";
 
 test("paginação: a primeira página tem 24 dos 141 resultados, mostra o intervalo e só oferece 'Próxima'", () => {
@@ -687,9 +701,9 @@ test("paginação: a URL preserva etapa, ano, eixo, competência e busca em todo
   const nav = principal(paginas[0].html).match(/<nav class="comp-paginacao"[^]*?<\/nav>/)[0];
   assert.match(nav, /href="\/bncc\/computacao\?q=dados&amp;pagina=2#resultados"/);
 
-  const filtros = Consulta.lerConsulta({ etapa: "todas", eixo: "mundo-digital", q: "a" }).filtros;
-  assert.equal(Consulta.montarQueryString(filtros, 2), "?etapa=todas&eixo=mundo-digital&q=a&pagina=2");
-  assert.equal(Consulta.montarQueryString(filtros, 1), "?etapa=todas&eixo=mundo-digital&q=a", "a página 1 não aparece na URL");
+  const filtros = Consulta.lerConsulta({ etapa: "anos-finais", eixo: "mundo-digital", q: "a" }).filtros;
+  assert.equal(Consulta.montarQueryString(filtros, 2), "?etapa=anos-finais&eixo=mundo-digital&q=a&pagina=2");
+  assert.equal(Consulta.montarQueryString(filtros, 1), "?etapa=anos-finais&eixo=mundo-digital&q=a", "a página 1 não aparece na URL");
   const comAno = Consulta.lerConsulta({ etapa: "anos-iniciais", ano: "3" }).filtros;
   assert.equal(Consulta.montarQueryString(comAno, 3), "?etapa=anos-iniciais&ano=3&pagina=3");
   const comCompetencia = Consulta.lerConsulta({ etapa: "ensino-medio", competencia: "1" }).filtros;

@@ -269,6 +269,19 @@ export function lerConsulta(brutos: ValoresBrutos): ConsultaComputacao {
     } else competencia = numero;
   }
 
+  // Filtros sem controle visível não podem agir em silêncio (Rodada 40): "Todas as etapas" não tem ano, eixo nem competência;
+  // sem etapa, o ano e a competência já implicam a etapa (Anos Iniciais/Finais ou Ensino Médio) e o painel os mostra, mas o eixo
+  // não implica nenhuma. Numa URL digitada à mão o filtro é ignorado COM aviso; os envios do painel nunca chegam aqui assim,
+  // porque resolverEnvioDoPainel() já limpou o que não se aplica e redirecionou para a URL canônica.
+  if (etapa === ETAPA_TODAS) {
+    if (ano) { avisos.push("O filtro de ano só se aplica a uma etapa do Ensino Fundamental; com “Todas as etapas” foi ignorado."); ano = null; }
+    if (eixo) { avisos.push("O filtro de eixo só se aplica depois de escolher uma etapa; com “Todas as etapas” foi ignorado."); eixo = null; }
+    if (competencia !== null) { avisos.push("O filtro de competência específica só se aplica ao Ensino Médio; com “Todas as etapas” foi ignorado."); competencia = null; }
+  } else if (etapa === null) {
+    if (eixo) { avisos.push("O filtro de eixo só se aplica depois de escolher uma etapa e foi ignorado."); eixo = null; }
+    if (ano && competencia !== null) { avisos.push("A competência específica só se aplica ao Ensino Médio e não combina com um ano; foi ignorada."); competencia = null; }
+  }
+
   // busca
   let q = ler("q") ?? "";
   if (q.length > TAMANHO_MAXIMO_BUSCA) {
@@ -300,6 +313,83 @@ export function montarQueryString(filtros: Partial<FiltrosComputacao>, pagina = 
   if (pagina > 1) p.set("pagina", String(pagina));
   const s = p.toString();
   return s ? `?${s}` : "";
+}
+
+/** Parâmetro SÓ de formulário: nome dos botões de ano do painel (<button name="escolher-ano" value="3">). Nunca aparece na URL final. */
+export const PARAMETRO_ESCOLHA_DE_ANO = "escolher-ano";
+/** Parâmetro SÓ de formulário (<input type="hidden" name="painel" value="1">): marca um envio do painel de filtros. Nunca aparece na URL final. */
+export const PARAMETRO_PAINEL = "painel";
+/**
+ * Parâmetro SÓ de requisição: o componente cliente do painel (navegação suave, sem recarregar) o acrescenta ao envio. Pede ao
+ * servidor que redirecione para a URL canônica SEM a âncora `#resultados`, para a página não saltar para os resultados quando a
+ * pessoa troca um filtro. Sem JavaScript o formulário não o envia e a URL canônica termina em `#resultados`. Nunca aparece na URL final.
+ */
+export const PARAMETRO_SEM_ANCORA = "sem-ancora";
+
+export interface ControlesDaEtapa {
+  /** Botões de ano (só as etapas do Ensino Fundamental são organizadas por ano neste documento). */
+  ano: boolean;
+  /** Filtro de eixo (existe nos registros da Educação Infantil e do Ensino Fundamental; o Ensino Médio não tem eixos). */
+  eixo: boolean;
+  /** Filtro de competência específica (só existe nas habilidades do Ensino Médio). */
+  competencia: boolean;
+}
+
+/**
+ * ÚNICA fonte de verdade de quais filtros contextuais se aplicam a cada etapa. Usada pela página (o que renderizar) e pelo
+ * resolvedor do painel (o que descartar da URL canônica). Sem etapa específica ("todas" ou ausente) nenhum filtro contextual
+ * se aplica, para não induzir combinações ambíguas.
+ */
+export function controlesDaEtapa(etapa: FiltrosComputacao["etapa"] | undefined): ControlesDaEtapa {
+  switch (etapa) {
+    case "educacao-infantil":
+      return { ano: false, eixo: true, competencia: false };
+    case "anos-iniciais":
+    case "anos-finais":
+      return { ano: true, eixo: true, competencia: false };
+    case "ensino-medio":
+      return { ano: false, eixo: false, competencia: true };
+    default:
+      return { ano: false, eixo: false, competencia: false };
+  }
+}
+
+/**
+ * Um envio do painel de filtros (formulário GET) sempre chega com a etapa que estava no <select> e com os filtros
+ * contextuais da etapa ANTERIOR. Quando o envio vem do painel (`painel` ou `escolher-ano`), devolve a URL canônica já
+ * resolvida — ou null para uma URL digitada à mão, que continua sendo validada por lerConsulta() (com avisos):
+ *  - a etapa escolhida tem precedência: o que não se aplica a ela é descartado em silêncio (ano de outro segmento, eixo no
+ *    Ensino Médio, competência fora do Ensino Médio, tudo sem etapa específica);
+ *  - um botão de ano (`escolher-ano`) manda na etapa: 1º–5º → Anos Iniciais, 6º–9º → Anos Finais; `Todos` (valor vazio)
+ *    limpa só o ano e mantém a etapa;
+ *  - termina em `#resultados`, exceto quando o envio traz `sem-ancora` (navegação suave: a página não deve rolar);
+ *  - volta sempre para a página 1; a busca e os filtros compatíveis são preservados;
+ *  - valor desconhecido (ou um bloco como "1-5", que não é botão) não vira ano; nunca lança.
+ */
+export function resolverEnvioDoPainel(brutos: ValoresBrutos): string | null {
+  const entrada: Record<string, unknown> = brutos && typeof brutos === "object" ? brutos : {};
+  const tem = (nome: string) => Object.prototype.hasOwnProperty.call(entrada, nome);
+  if (!tem(PARAMETRO_PAINEL) && !tem(PARAMETRO_ESCOLHA_DE_ANO)) return null;
+  const { [PARAMETRO_ESCOLHA_DE_ANO]: brutoEscolha, ...semEscolha } = entrada;
+  const resto = Object.fromEntries(Object.entries(semEscolha).filter(([nome]) => nome !== PARAMETRO_PAINEL && nome !== PARAMETRO_SEM_ANCORA));
+  const base = lerConsulta(resto as ValoresBrutos).filtros;
+  let { etapa, ano, eixo, competencia } = base;
+  if (tem(PARAMETRO_ESCOLHA_DE_ANO)) {
+    const escolhido = (primeiro(brutoEscolha).valor ?? "").replace(CONTROLE, " ").trim();
+    if (escolhido === "") ano = null;
+    else {
+      const opcao = listarOpcoesAno().find((o) => !o.bloco && o.valor === escolhido);
+      if (opcao) {
+        ano = opcao;
+        etapa = opcao.escopo;
+      }
+    }
+  }
+  const aplica = controlesDaEtapa(etapa);
+  if (!aplica.ano || (ano && ano.escopo !== etapa)) ano = null;
+  if (!aplica.eixo) eixo = null;
+  if (!aplica.competencia) competencia = null;
+  return `/bncc/computacao${montarQueryString({ etapa, ano, eixo, competencia, q: base.q })}${tem(PARAMETRO_SEM_ANCORA) ? "" : "#resultados"}`;
 }
 
 // --------------------------------------------------------------------------------------------------

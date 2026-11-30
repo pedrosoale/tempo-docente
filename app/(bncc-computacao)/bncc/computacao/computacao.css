@@ -1,78 +1,35 @@
-/* BNCC Computação (/bncc/computacao) — reaproveita os tokens e as classes globais do site
-   (--navy, --teal-dark, --line, .container, .section-kicker, .bncc-breadcrumb). Prefixo comp-.
-   Largura: tudo usa minmax(0, 1fr)/min-width: 0 e overflow-wrap para que textos longos e URLs dos
-   exemplos oficiais quebrem em vez de gerar rolagem horizontal. */
+/* BNCC Computação (/bncc/computacao) — usa o MESMO sistema visual da consulta curricular (app/bncc/bncc.css):
+   introdução (.bncc-intro, .bncc-scope-card), coluna lateral de filtros (.bncc-filters), contagem (.bncc-results-summary)
+   e cartões (.bncc-result-card, .bncc-result-meta, .bncc-result-skill). Este arquivo só acrescenta o que é específico da
+   Computação (prefixo comp-): campos do formulário GET, grupos por ano, notas do documento, a explicação/exemplos em
+   <details> dentro do cartão, a paginação por links e os blocos de premissas/competências.
+   Largura: minmax(0, 1fr)/min-width: 0 e overflow-wrap para que textos longos e URLs dos exemplos oficiais quebrem em vez de
+   gerar rolagem horizontal. */
 
-.comp-intro {
-  padding: 28px 0 36px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(115deg, #fafaf7 0%, #f7faf8 62%, #eef7f4 100%);
-}
-
-.comp-breadcrumb {
-  margin-bottom: 24px;
-}
-
-.comp-intro-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
-  align-items: start;
-  gap: 40px;
-}
-
+/* ---- introdução (reaproveita .bncc-intro) ---- */
 .comp-intro h1 {
-  margin: 0;
-  color: var(--navy);
-  font-size: clamp(28px, 3.6vw, 42px);
-  line-height: 1.1;
-  letter-spacing: -0.04em;
+  max-width: 760px;
+  font-size: clamp(32px, 4.2vw, 50px);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
-.comp-lede {
-  max-width: 62ch;
-  margin: 16px 0 0;
-  color: var(--soft-ink);
-  font-size: 16.5px;
-  line-height: 1.6;
-}
-
-.comp-sobre {
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--white);
-}
-
-.comp-sobre h2 {
-  margin: 0 0 8px;
-  color: var(--navy);
-  font-size: 15px;
-}
-
-.comp-sobre ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--soft-ink);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-
+/* ---- seções abaixo da consulta ---- */
 .comp-secao {
   padding: 36px 0;
 }
 
-.comp-secao-docs {
-  border-bottom: 1px solid var(--line);
+.comp-secao-sobre {
+  padding: 56px 0 0;
+  border-top: 1px solid var(--line);
   background: var(--paper);
 }
 
-.comp-secao-consulta {
-  padding-bottom: 72px;
-  background: var(--white);
+.comp-secao-docs {
+  padding: 28px 0 72px;
+  background: var(--paper);
 }
 
 .comp-secao h2 {
@@ -87,6 +44,28 @@
   margin: 8px 0 18px;
   color: var(--soft-ink);
   font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.comp-sobre {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--white);
+}
+
+.comp-secao .comp-sobre h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.comp-sobre ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--soft-ink);
+  font-size: 13.5px;
   line-height: 1.55;
 }
 
@@ -121,6 +100,7 @@
 
 .comp-docs-bloco > summary::before,
 .comp-apoio > summary::before,
+.comp-ajuda > summary::before,
 .comp-docs-divergencia > summary::before {
   content: "";
   flex: none;
@@ -134,6 +114,7 @@
 
 .comp-docs-bloco[open] > summary::before,
 .comp-apoio[open] > summary::before,
+.comp-ajuda[open] > summary::before,
 .comp-docs-divergencia[open] > summary::before {
   transform: rotate(45deg);
 }
@@ -147,8 +128,7 @@
   background: var(--paper);
 }
 
-.comp-docs-contagem,
-.comp-grupo-contagem {
+.comp-docs-contagem {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--teal-tint, #e6f5f1);
@@ -216,47 +196,52 @@
   margin-top: 8px;
 }
 
-/* ---- formulário ---- */
+/* ---- painel lateral de filtros (reaproveita .bncc-filters, .bncc-filter-heading, .bncc-select-field, .bncc-filter-source) ---- */
+.bncc-filters.comp-filtros {
+  position: static;
+}
+
+@media (min-width: 981px) and (min-height: 760px) {
+  /* Mesmo comportamento fixo do painel curricular, só quando cabe na altura da janela (sem cortar campos). */
+  .bncc-filters.comp-filtros {
+    position: sticky;
+  }
+}
+
 .comp-form {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px 16px;
-  margin-top: 16px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
+  display: block;
+  margin: 0;
 }
 
-.comp-field {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
+.bncc-filter-heading .comp-limpar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  color: var(--teal-dark);
+  font-size: 11px;
+  font-weight: 650;
 }
 
-.comp-field-busca {
-  grid-column: 1 / -1;
+.bncc-filter-heading .comp-limpar:hover {
+  text-decoration: underline;
 }
 
-.comp-field label {
-  color: var(--navy);
-  font-size: 13px;
-  font-weight: 620;
-}
-
-.comp-field select,
-.comp-busca input {
+.comp-field input {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 9px 12px;
-  border: 1px solid #cbd8d6;
-  border-radius: 10px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--soft-ink);
   background: var(--white);
-  color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
+}
+
+.comp-field input::placeholder {
+  color: #8998a5;
 }
 
 .comp-busca {
@@ -267,67 +252,62 @@
   position: absolute;
   top: 50%;
   left: 12px;
-  color: var(--muted);
+  color: var(--teal-dark);
   transform: translateY(-50%);
   pointer-events: none;
 }
 
-.comp-busca input {
-  padding-left: 38px;
-}
-
 .comp-form-acoes {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
 }
 
 .comp-botao {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid transparent;
+  padding: 0 16px;
   border-radius: 10px;
-  font: inherit;
-  font-size: 14.5px;
+  font-size: 13px;
+}
+
+.comp-form-acoes .comp-botao {
+  width: 100%;
+}
+
+.comp-ajuda {
+  margin-top: 16px;
+}
+
+.comp-ajuda > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--soft-ink);
+  font-size: 11px;
   font-weight: 650;
   cursor: pointer;
+  list-style: none;
 }
 
-.comp-botao-primario {
-  background: var(--navy);
-  color: var(--white);
-}
-
-.comp-botao-primario:hover {
-  background: var(--navy-2);
-}
-
-.comp-botao-secundario {
-  border-color: #cbd8d6;
-  background: var(--white);
-  color: var(--navy);
-}
-
-.comp-botao-secundario:hover {
-  background: var(--mist);
+.comp-ajuda > summary::-webkit-details-marker {
+  display: none;
 }
 
 .comp-form-ajuda {
-  grid-column: 1 / -1;
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 11px;
   line-height: 1.55;
+}
+
+/* A referência ao documento oficial fica visível também em telas estreitas (na BNCC curricular ela some abaixo de 980 px). */
+.comp-filtros .bncc-filter-source {
+  display: grid;
 }
 
 /* ---- resultados ---- */
 .comp-resultados {
-  margin-top: 26px;
   scroll-margin-top: 96px;
 }
 
@@ -339,40 +319,47 @@
   display: grid;
   gap: 4px;
   margin: 0 0 16px;
-  padding: 10px 14px 10px 30px;
+  padding: 12px 16px 12px 32px;
   border: 1px solid #ecd9a8;
-  border-radius: var(--radius-sm);
-  background: #fff9e8;
-  color: #5c4710;
-  font-size: 13.5px;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #6b4e0a;
+  font-size: 14px;
   line-height: 1.5;
 }
 
-.comp-resumo {
-  display: grid;
-  gap: 2px;
-  margin-bottom: 16px;
+.bncc-results-summary.comp-resumo {
+  margin-top: 0;
+  flex-wrap: wrap;
 }
 
 .comp-contagem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
   margin: 0;
-  color: var(--navy);
-  font-size: 17px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .comp-contagem strong {
+  color: var(--navy);
   font-size: 22px;
+  letter-spacing: -0.04em;
 }
 
-.comp-contagem span {
+.comp-intervalo {
   color: var(--muted);
-  font-size: 14px;
 }
 
 .comp-selecao {
+  min-width: 0;
+  max-width: 60%;
   margin: 0;
   color: var(--soft-ink);
-  font-size: 14px;
+  font-size: 11px;
+  text-align: right;
   overflow-wrap: anywhere;
 }
 
@@ -381,110 +368,50 @@
 }
 
 .comp-grupo {
-  margin-top: 22px;
+  margin-top: 30px;
+}
+
+.comp-grupo:first-of-type {
+  margin-top: 0;
 }
 
 .comp-grupo h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
-  margin: 0 0 8px;
-  padding-bottom: 8px;
-  border-bottom: 2px solid var(--line);
+  gap: 4px 12px;
+  margin: 0 0 12px;
   color: var(--navy);
   font-size: 17px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
 }
 
 .comp-grupo h3 small {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 560;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
-.comp-lista {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* ---- cartão da habilidade (reaproveita .bncc-result-card/.bncc-result-meta/.bncc-result-skill) ---- */
 .comp-item {
   min-width: 0;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
   scroll-margin-top: 96px;
-}
-
-.comp-item-topo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-}
-
-.comp-codigo {
-  color: var(--teal-dark);
-  font-family: var(--font-geist-mono, monospace);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.comp-contexto {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.comp-texto {
-  max-width: 78ch;
-  margin: 6px 0 0;
-  color: var(--ink);
-  font-size: 15.5px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-
-.comp-fatos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 22px;
-  margin: 8px 0 0;
-  color: var(--soft-ink);
-  font-size: 13.5px;
-}
-
-.comp-fatos > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  min-width: 0;
-}
-
-.comp-fatos dt {
-  color: var(--muted);
-}
-
-.comp-fatos dt::after {
-  content: ":";
-}
-
-.comp-fatos dd {
-  margin: 0;
-  min-width: 0;
-  font-weight: 560;
   overflow-wrap: anywhere;
 }
 
 .comp-nota {
-  max-width: 78ch;
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-left: 3px solid #cfe6df;
+  border-radius: 0 8px 8px 0;
+  background: #f6faf8;
+  color: var(--soft-ink);
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 .comp-nota a {
@@ -492,81 +419,135 @@
   text-decoration: underline;
 }
 
-.comp-apoio {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
+.comp-rodape {
+  display: grid;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid #edf1f0;
 }
 
+.comp-fatos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px 28px;
+  margin: 0;
+}
+
+.comp-fatos > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.comp-fatos dt {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.comp-fatos dd {
+  margin: 0;
+  color: var(--soft-ink);
+  font-size: 11px;
+  font-weight: 620;
+  line-height: 1.45;
+}
+
+/* Explicação e exemplos oficiais: <details> nativo, no rodapé do próprio cartão. */
 .comp-apoio > summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 8px 14px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
   color: var(--navy);
-  font-size: 13.5px;
-  font-weight: 640;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
   list-style: none;
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
 }
 
 .comp-apoio > summary::-webkit-details-marker {
   display: none;
 }
 
+.comp-apoio > summary:hover {
+  border-color: #9bcfc3;
+  color: var(--teal-dark);
+}
+
+.comp-apoio[open] > summary {
+  border-color: #9bcfc3;
+  color: var(--teal-dark);
+  background: #eaf7f3;
+}
+
 .comp-apoio-corpo {
   display: grid;
-  gap: 12px;
-  padding: 2px 14px 14px;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
   color: var(--soft-ink);
 }
 
+.comp-apoio-corpo .comp-nota {
+  margin: 0;
+  background: var(--white);
+}
+
+.comp-apoio-corpo > section + section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
 .comp-apoio-corpo h4 {
-  margin: 0 0 4px;
-  color: var(--navy);
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+  color: var(--teal-dark);
+  font-size: 10px;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 
 .comp-apoio-texto {
   max-width: 78ch;
-  margin: 0 0 8px;
-  font-size: 14px;
-  line-height: 1.6;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.65;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.comp-vazio,
-.comp-etapas {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
+.comp-apoio-texto:last-child {
+  margin-bottom: 0;
 }
 
-.comp-vazio h3,
+/* ---- sem busca (escolha de etapa) e sem resultado ---- */
 .comp-etapas h3 {
   margin: 0;
   color: var(--navy);
-  font-size: 18px;
+  font-size: 22px;
+  letter-spacing: -0.03em;
 }
 
-.comp-vazio p,
 .comp-etapas p {
-  margin: 6px 0 14px;
+  margin: 6px 0 18px;
   color: var(--soft-ink);
-  font-size: 14.5px;
+  font-size: 14px;
 }
 
 .comp-etapas ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 10px;
-  margin: 0 0 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
   padding: 0;
   list-style: none;
 }
@@ -576,23 +557,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: 10px 14px;
+  min-height: 64px;
+  padding: 16px 20px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 15px;
   background: var(--white);
   color: var(--navy);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 650;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .comp-etapas li a:hover {
-  border-color: var(--teal-dark);
+  border-color: #c1d6d1;
+  box-shadow: var(--shadow-sm);
 }
 
 .comp-etapas li strong {
   color: var(--teal-dark);
-  font-size: 20px;
+  font-size: 24px;
+  letter-spacing: -0.03em;
 }
 
 .comp-todas {
@@ -601,16 +585,20 @@
   gap: 6px;
   min-height: 44px;
   color: var(--color-link-strong);
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 700;
   text-decoration: underline;
 }
 
+.comp-vazio .comp-botao {
+  margin-top: 22px;
+}
+
 .comp-fontes {
+  max-width: 78ch;
   margin-top: 40px;
   padding-top: 18px;
   border-top: 1px solid var(--line);
-  max-width: 78ch;
   color: var(--soft-ink);
   font-size: 13px;
   line-height: 1.55;
@@ -638,44 +626,9 @@
   color: var(--muted);
 }
 
-@media (max-width: 900px) {
-  .comp-intro-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-
-  .comp-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .comp-intro {
-    padding: 20px 0 26px;
-  }
-
-  .comp-secao {
-    padding: 28px 0;
-  }
-
-  .comp-form {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 14px;
-  }
-
-  .comp-form-acoes > * {
-    flex: 1 1 100%;
-  }
-}
-
 /* ---- paginação (links GET) ---- */
-.comp-intervalo {
-  color: var(--soft-ink);
-  font-size: 14px;
-}
-
 .comp-paginacao {
-  margin-top: 26px;
+  margin-top: 28px;
 }
 
 .comp-paginacao ul {
@@ -697,16 +650,18 @@
   min-width: 44px;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid #cbd8d6;
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
   background: var(--white);
   color: var(--navy);
-  font-size: 14px;
-  font-weight: 640;
+  font-size: 12px;
+  font-weight: 650;
+  transition: border-color 160ms ease, color 160ms ease;
 }
 
 .comp-paginacao a:hover {
-  background: var(--mist);
+  border-color: #9bcfc3;
+  color: var(--teal-dark);
 }
 
 .comp-paginacao li > span[aria-disabled="true"] {
@@ -719,4 +674,142 @@
   border-color: var(--navy);
   background: var(--navy);
   color: var(--white);
+}
+
+/* ---- tablet e celular ---- */
+@media (max-width: 980px) {
+  /* O painel vira a primeira "linha" da coluna única: campos em duas colunas quando há largura. */
+  .comp-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+
+  .comp-form > .bncc-filter-heading,
+  .comp-form > .comp-field-busca,
+  .comp-form > .comp-ano,
+  .comp-form > .comp-field-etapa,
+  .comp-form > .comp-form-acoes,
+  .comp-form > .comp-ajuda,
+  .comp-form > .bncc-filter-source {
+    grid-column: 1 / -1;
+  }
+
+  .comp-form-acoes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .comp-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .comp-form-acoes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bncc-results-summary.comp-resumo {
+    display: grid;
+    gap: 6px;
+  }
+
+  .comp-selecao {
+    max-width: none;
+    text-align: left;
+  }
+
+  .comp-secao-sobre {
+    padding-top: 36px;
+  }
+
+  .comp-sobre {
+    padding: 18px;
+  }
+
+  /* Em celulares a BNCC curricular transforma o filtro de ano numa faixa rolável de botões de 72 px, que deixa o ano
+     ativo e vários botões fora da tela. Aqui os botões de ano da etapa ficam todos visíveis, quebrando em linhas (mesmos
+     botões, bordas, cores e foco; só o arranjo muda). */
+  .comp-ano .bncc-year-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+
+  .comp-ano .bncc-year-options button {
+    flex: initial;
+  }
+
+  .comp-apoio-corpo {
+    padding: 16px;
+  }
+
+  .comp-apoio > summary {
+    width: 100%;
+  }
+}
+
+/* Nota curta sob o seletor de etapa (Educação Infantil e Ensino Médio não são organizados por ano). */
+.comp-nota-etapa {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* ---- busca com botão próprio, estado de atualização e transição dos controles contextuais (Rodada 40) ---- */
+.comp-busca input {
+  padding-right: 82px;
+}
+
+.comp-busca-botao {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--teal-dark);
+  background: #eaf7f3;
+  font-size: 11px;
+  font-weight: 690;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 160ms ease;
+}
+
+.comp-busca-botao:hover {
+  background: #d9f0ea;
+}
+
+/* Enquanto o servidor responde, os controles contextuais antigos ficam inertes (o componente cliente também lhes põe `inert`). */
+.comp-form[aria-busy="true"] {
+  cursor: progress;
+}
+
+.comp-form[aria-busy="true"] [data-contextual] {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .comp-form [data-contextual],
+  .comp-nota-etapa {
+    animation: comp-aparece 160ms ease-out;
+  }
+}
+
+@keyframes comp-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
