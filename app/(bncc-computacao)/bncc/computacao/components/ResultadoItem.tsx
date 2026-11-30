@@ -14,7 +14,11 @@ function contextoDe(item: ItemPublicoComputacao): string {
   return item.grupo && item.grupo !== item.etapaRotulo && item.competenciaEspecifica === null ? `${item.etapaRotulo} · ${item.grupo}` : item.etapaRotulo;
 }
 
-/** Uma habilidade ou um objetivo, só com dados oficiais: nenhum id interno, hash, página ou campo do gerador. */
+/**
+ * Uma habilidade ou um objetivo, só com dados oficiais: nenhum id interno, hash, página ou campo do gerador.
+ * Mesmo cartão da consulta curricular (bncc-result-card): selo do código, metadados, texto oficial e rodapé; a explicação e
+ * os exemplos oficiais ficam num <details> nativo dentro do próprio cartão (não há página individual por habilidade).
+ */
 export default function ResultadoItem({ item }: { item: ItemPublicoComputacao }) {
   const rotulo = rotuloApoio(item);
   const fatos: [string, string][] = [];
@@ -23,12 +27,12 @@ export default function ResultadoItem({ item }: { item: ItemPublicoComputacao })
   if (item.competenciaEspecifica !== null) fatos.push(["Competência específica", String(item.competenciaEspecifica)]);
 
   return (
-    <li className="comp-item" id={item.codigo.toLowerCase()}>
-      <div className="comp-item-topo">
+    <article className="comp-item bncc-result-card" id={item.codigo.toLowerCase()}>
+      <div className="bncc-result-meta">
         <code className="comp-codigo">{item.codigo}</code>
         <span className="comp-contexto">{contextoDe(item)}</span>
       </div>
-      <p className="comp-texto">{item.texto}</p>
+      <p className="bncc-result-skill comp-texto">{item.texto}</p>
 
       {item.codigoImpresso && (
         <p className="comp-nota">
@@ -39,17 +43,6 @@ export default function ResultadoItem({ item }: { item: ItemPublicoComputacao })
       {item.normalizacoes.map((nota) => (
         <p className="comp-nota" key={nota}>{nota}</p>
       ))}
-
-      {fatos.length > 0 && (
-        <dl className="comp-fatos">
-          {fatos.map(([nome, valor]) => (
-            <div key={nome}>
-              <dt>{nome}</dt>
-              <dd>{valor}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
 
       {item.relacoes.length > 0 && (
         <p className="comp-nota">
@@ -64,31 +57,46 @@ export default function ResultadoItem({ item }: { item: ItemPublicoComputacao })
         </p>
       )}
 
-      {rotulo && (
-        <details className="comp-apoio">
-          <summary>{rotulo}</summary>
-          <div className="comp-apoio-corpo">
-            {item.encontradoSoEmApoio && <p className="comp-nota">Os termos buscados aparecem na explicação ou nos exemplos desta habilidade.</p>}
-            {item.explicacao && (
-              <section>
-                <h4>Explicação</h4>
-                <p className="comp-apoio-texto">{item.explicacao}</p>
-              </section>
-            )}
-            {item.exemplos.length > 0 && (
-              <section>
-                <h4>{item.exemplos.length > 1 ? "Exemplos" : "Exemplo"}</h4>
-                {item.exemplos.map((exemplo, i) => (
-                  <p className="comp-apoio-texto" key={i}>{exemplo}</p>
+      {(fatos.length > 0 || rotulo) && (
+        <div className="comp-rodape">
+          {fatos.length > 0 && (
+            <dl className="comp-fatos">
+              {fatos.map(([nome, valor]) => (
+                <div key={nome}>
+                  <dt>{nome}</dt>
+                  <dd>{valor}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {rotulo && (
+            <details className="comp-apoio">
+              <summary>{rotulo}</summary>
+              <div className="comp-apoio-corpo">
+                {item.encontradoSoEmApoio && <p className="comp-nota">Os termos buscados aparecem na explicação ou nos exemplos desta habilidade.</p>}
+                {item.explicacao && (
+                  <section>
+                    <h4>Explicação</h4>
+                    <p className="comp-apoio-texto">{item.explicacao}</p>
+                  </section>
+                )}
+                {item.exemplos.length > 0 && (
+                  <section>
+                    <h4>{item.exemplos.length > 1 ? "Exemplos" : "Exemplo"}</h4>
+                    {item.exemplos.map((exemplo, i) => (
+                      <p className="comp-apoio-texto" key={i}>{exemplo}</p>
+                    ))}
+                  </section>
+                )}
+                {item.notasDoDocumento.map((nota) => (
+                  <p className="comp-nota" key={nota}>Nota sobre o documento oficial: {nota}</p>
                 ))}
-              </section>
-            )}
-            {item.notasDoDocumento.map((nota) => (
-              <p className="comp-nota" key={nota}>Nota sobre o documento oficial: {nota}</p>
-            ))}
-          </div>
-        </details>
+              </div>
+            </details>
+          )}
+        </div>
       )}
-    </li>
+    </article>
   );
 }
