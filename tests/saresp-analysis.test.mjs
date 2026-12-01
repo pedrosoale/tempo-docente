@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildDiagnosis,
-  buildPriorities,
   buildSchoolAliases,
   buildSchoolIndex,
   buildSchoolStateComparison,
   buildStateBenchmark,
-  classifySchoolPosition,
   CSV_BOM,
+  describeSchoolResults,
+  detailReference,
+  formatNumber,
+  formatSigned,
+  formatCsvNumber,
+  groupAverage,
+  roundHalfAway,
   formatSchoolLabel,
   makeComparison,
   makeExecutiveComparison,
@@ -19,7 +23,7 @@ import {
   withSearchKey,
   withVariation,
 } from "../lib/saresp/analysis.ts";
-import { BENCHMARK_METHODOLOGY } from "../lib/saresp/labels.ts";
+import { BENCHMARK_METHODOLOGY, reducedBaseNotice, REDUCED_BASE_NOTICE, schoolsWithData } from "../lib/saresp/labels.ts";
 
 // Minimal RawRow factory — every test overrides only the fields it cares about, keeping each
 // scenario's actual intent legible instead of buried in boilerplate.
@@ -75,7 +79,6 @@ test("pairs 2024 and 2025 records for the same escola/série/componente into one
   assert.equal(executive[0].prof2024, 200);
   assert.equal(executive[0].prof2025, 215);
   assert.equal(executive[0].diff, 15);
-  assert.equal(executive[0].tone, "positive");
 });
 
 test("keeps a result when only one year has data, without fabricating the missing year", () => {
@@ -85,8 +88,6 @@ test("keeps a result when only one year has data, without fabricating the missin
   assert.equal(executive.prof2024, 200);
   assert.equal(executive.prof2025, null);
   assert.equal(executive.diff, null);
-  assert.equal(executive.tone, "neutral");
-  assert.equal(executive.statusLabel, "Sem comparação");
 });
 
 test("never blends Língua Portuguesa and Matemática into the same comparison row", () => {
@@ -200,91 +201,182 @@ test("computes gap2024, gap2025 and gapChange against the recorte benchmark", ()
 
 // --- Position classification ------------------------------------------------------------------
 
-test("classifySchoolPosition: DESTAQUE — above the recorte and growing", () => {
-  const position = classifySchoolPosition({ schoolDiff: 3, gap2024: 2, gap2025: 5 });
-  assert.equal(position.key, "DESTAQUE");
-});
+// --- Descrição dos resultados: só números, sem classificação ------------------------------------
 
-test("classifySchoolPosition: ATENCAO — above the recorte but the school itself fell", () => {
-  const position = classifySchoolPosition({ schoolDiff: -3, gap2024: 2, gap2025: 5 });
-  assert.equal(position.key, "ATENCAO");
-});
+function schoolRows(rawRows, codesc = "1") {
+  const executive = makeExecutiveComparison(rawRows);
+  return buildSchoolStateComparison(
+    executive.filter((item) => item.codesc === codesc),
+    buildStateBenchmark(executive)
+  );
+}
 
-test("classifySchoolPosition: ATENCAO — above the recorte, flat, but the gap widened against the school", () => {
-  const position = classifySchoolPosition({ schoolDiff: 0.5, gap2024: 9, gap2025: 5 });
-  assert.equal(position.key, "ATENCAO");
-});
-
-test("classifySchoolPosition: RECUPERACAO — below the recorte but growing", () => {
-  const position = classifySchoolPosition({ schoolDiff: 3, gap2024: -8, gap2025: -5 });
-  assert.equal(position.key, "RECUPERACAO");
-});
-
-test("classifySchoolPosition: RECUPERACAO — below the recorte, flat, but the gap narrowed", () => {
-  const position = classifySchoolPosition({ schoolDiff: 0.5, gap2024: -8, gap2025: -3 });
-  assert.equal(position.key, "RECUPERACAO");
-});
-
-test("classifySchoolPosition: PRIORIDADE — below the recorte and falling", () => {
-  const position = classifySchoolPosition({ schoolDiff: -3, gap2024: -5, gap2025: -5 });
-  assert.equal(position.key, "PRIORIDADE");
-});
-
-test("classifySchoolPosition: RECUPERACAO fallback — below the recorte with no clear worsening signal", () => {
-  const position = classifySchoolPosition({ schoolDiff: 0.5, gap2024: -5, gap2025: -5 });
-  assert.equal(position.key, "RECUPERACAO");
-});
-
-test("classifySchoolPosition: SEM_REFERENCIA when the recorte has no benchmark for this cut", () => {
-  const position = classifySchoolPosition({ schoolDiff: 3, gap2024: null, gap2025: null });
-  assert.equal(position.key, "SEM_REFERENCIA");
-});
-
-test("classifySchoolPosition: SEM_EVOLUCAO when the school has no prior-year pair, never guesses evolution", () => {
-  const above = classifySchoolPosition({ schoolDiff: null, gap2024: null, gap2025: 5 });
-  assert.equal(above.key, "SEM_EVOLUCAO");
-  assert.match(above.label, /Acima/);
-
-  const below = classifySchoolPosition({ schoolDiff: null, gap2024: null, gap2025: -5 });
-  assert.equal(below.key, "SEM_EVOLUCAO");
-  assert.match(below.label, /Abaixo/);
-});
-
-// --- Diagnósticos e prioridades --------------------------------------------------------------
-
-test("buildDiagnosis and buildPriorities bucket a full school×recorte comparison correctly", () => {
-  const rawRows = [
-    // Componente 1: escola cresce acima do recorte -> DESTAQUE.
-    row({ codesc: "1", componente: "LÍNGUA PORTUGUESA", medprof: 220, year: 2024 }),
-    row({ codesc: "1", componente: "LÍNGUA PORTUGUESA", medprof: 240, year: 2025 }),
-    row({ codesc: "2", componente: "LÍNGUA PORTUGUESA", medprof: 200, year: 2024 }),
-    row({ codesc: "2", componente: "LÍNGUA PORTUGUESA", medprof: 200, year: 2025 }),
-    // Componente 2: escola cai abaixo do recorte e piora -> PRIORIDADE.
+test("describeSchoolResults restates the published values and differences, in alphabetical order", () => {
+  const rows = schoolRows([
+    // Matemática: a escola 1 fica abaixo da média do recorte e o valor diminui.
     row({ codesc: "1", componente: "MATEMÁTICA", medprof: 210, year: 2024 }),
     row({ codesc: "1", componente: "MATEMÁTICA", medprof: 195, year: 2025 }),
     row({ codesc: "2", componente: "MATEMÁTICA", medprof: 250, year: 2024 }),
     row({ codesc: "2", componente: "MATEMÁTICA", medprof: 250, year: 2025 }),
-  ];
+    // Língua Portuguesa: acima da média do recorte e o valor aumenta.
+    row({ codesc: "1", componente: "LÍNGUA PORTUGUESA", medprof: 220, year: 2024 }),
+    row({ codesc: "1", componente: "LÍNGUA PORTUGUESA", medprof: 240, year: 2025 }),
+    row({ codesc: "2", componente: "LÍNGUA PORTUGUESA", medprof: 200, year: 2024 }),
+    row({ codesc: "2", componente: "LÍNGUA PORTUGUESA", medprof: 200, year: 2025 }),
+  ]);
 
-  const executive = makeExecutiveComparison(rawRows);
-  const benchmark = buildStateBenchmark(executive);
-  const schoolRows = buildSchoolStateComparison(
-    executive.filter((item) => item.codesc === "1"),
-    benchmark
+  const results = describeSchoolResults(rows);
+
+  // Ordem fixa por componente — nunca pelo tamanho ou pelo sinal da diferença.
+  assert.deepEqual(
+    results.map((item) => item.title),
+    ["Língua Portuguesa — 5º Ano EF", "Matemática — 5º Ano EF"]
   );
+  assert.equal(
+    results[0].text,
+    "2024: 220,0 pontos; 2025: 240,0 pontos. Diferença entre as edições: +20,0 pontos. Diferença para a média geral das escolas do recorte: +10,0 pontos em 2024 (2 escolas com dados) e +20,0 pontos em 2025 (2 escolas com dados)."
+  );
+  assert.equal(
+    results[1].text,
+    "2024: 210,0 pontos; 2025: 195,0 pontos. Diferença entre as edições: -15,0 pontos. Diferença para a média geral das escolas do recorte: -20,0 pontos em 2024 (2 escolas com dados) e -27,5 pontos em 2025 (2 escolas com dados)."
+  );
+});
 
-  const diagnosis = buildDiagnosis(schoolRows);
-  assert.equal(diagnosis.destaques.length, 1);
-  assert.equal(diagnosis.pontosDeAtencao.length, 1);
-  assert.match(diagnosis.destaques[0], /avanço/);
-  assert.match(diagnosis.pontosDeAtencao[0], /queda/);
+test("describeSchoolResults keeps incomplete data visible, without inventing the missing year", () => {
+  const [result] = describeSchoolResults(schoolRows([row({ codesc: "1", year: 2025, medprof: 200 })]));
 
-  const priorities = buildPriorities(schoolRows);
-  assert.equal(priorities.length, 2);
-  assert.equal(priorities[0].priority, "ALTA"); // PRIORIDADE sorts first
-  assert.equal(priorities[0].componente, "MATEMÁTICA");
-  assert.equal(priorities[1].priority, "DESTAQUE");
-  assert.equal(priorities[1].componente, "LÍNGUA PORTUGUESA");
+  assert.match(result.text, /^2025: 200,0 pontos\./);
+  assert.match(result.text, /Não há resultado de 2024 nesta seleção, por isso não há diferença entre as edições\./);
+  assert.doesNotMatch(result.text, /2024: /);
+});
+
+test("describeSchoolResults says when there is no recorte average for that cut", () => {
+  const [executive] = makeExecutiveComparison([row({ codesc: "1", year: 2024, medprof: 200 })]);
+  const [result] = describeSchoolResults(buildSchoolStateComparison([executive], new Map()));
+
+  assert.match(result.text, /Não há média geral das escolas do recorte para esta série e componente\./);
+  const [turn] = describeSchoolResults(buildSchoolStateComparison([executive], new Map()), "NOITE");
+  assert.match(turn.text, /Não há média das escolas do recorte no período da noite para esta série e componente\./);
+});
+
+test("detailReference compares a row only with the average of its own period", () => {
+  // Duas escolas: no geral a média de 2025 é 210; só no turno da tarde é 150.
+  const rawRows = [
+    row({ codesc: "1", year: 2025, medprof: 200, periodo: "GERAL" }),
+    row({ codesc: "1", year: 2025, medprof: 150, periodo: "TARDE" }),
+    row({ codesc: "2", year: 2025, medprof: 220, periodo: "GERAL" }),
+  ];
+  const detailed = makeComparison(rawRows);
+  const general = buildStateBenchmark(makeExecutiveComparison(rawRows));
+  const afternoon = buildStateBenchmark(makeExecutiveComparison(rawRows.filter((item) => item.periodo === "TARDE")));
+  const geralRow = detailed.find((item) => item.codesc === "1" && item.periodo === "GERAL");
+  const tardeRow = detailed.find((item) => item.periodo === "TARDE");
+
+  // Sem filtro: só a linha GERAL é comparada; o turno nunca vai contra a média geral.
+  assert.deepEqual(detailReference(geralRow, general, ""), { samePeriod: true, reference: 210, gap: -10, schoolCount: 2 });
+  assert.deepEqual(detailReference(tardeRow, general, ""), { samePeriod: false, reference: null, gap: null, schoolCount: 0 });
+  // Com o turno escolhido, a referência é a média daquele turno.
+  assert.deepEqual(detailReference(tardeRow, afternoon, "TARDE"), { samePeriod: true, reference: 150, gap: 0, schoolCount: 1 });
+  assert.deepEqual(detailReference(geralRow, afternoon, "TARDE"), { samePeriod: false, reference: null, gap: null, schoolCount: 0 });
+  assert.deepEqual(detailReference(geralRow, general, "GERAL"), { samePeriod: true, reference: 210, gap: -10, schoolCount: 2 });
+  assert.deepEqual(detailReference(geralRow, new Map(), ""), { samePeriod: true, reference: null, gap: null, schoolCount: 0 });
+});
+
+test("the comparison and the description carry no classification of any kind", () => {
+  const rows = schoolRows([
+    row({ codesc: "1", year: 2024, medprof: 190 }),
+    row({ codesc: "1", year: 2025, medprof: 230 }),
+    row({ codesc: "2", year: 2024, medprof: 210 }),
+    row({ codesc: "2", year: 2025, medprof: 210 }),
+  ]);
+
+  for (const key of ["position", "tone", "statusLabel", "priority"]) {
+    assert.ok(!(key in rows[0]), `row must not carry "${key}"`);
+  }
+  assert.doesNotMatch(
+    JSON.stringify(describeSchoolResults(rows)),
+    /destaque|recupera|prioridade|aten[çc][ãa]o|avan[çc]o|queda|melhor|pior|evolu[çc]|regress|acima|abaixo/i
+  );
+});
+
+test("formatSigned never puts a sign on a difference that rounds to zero", () => {
+  assert.equal(formatNumber(-0), "0,0");
+  assert.equal(formatNumber(-0.04), "0,0");
+  assert.equal(formatNumber(-0.2, 0), "0");
+  assert.equal(formatSigned(0), "0,0");
+  assert.equal(formatSigned(0.04), "0,0");
+  assert.equal(formatSigned(-0.04), "0,0");
+  assert.equal(formatSigned(-0.00000001), "0,0");
+  assert.equal(formatSigned(0.05001), "+0,1");
+  assert.equal(formatSigned(-9.400000000000006), "-9,4");
+  assert.equal(formatSigned(1234.5), "+1.234,5");
+  assert.equal(formatSigned(null), "-");
+});
+
+// --- Arredondamento e base das médias ------------------------------------------------------------
+
+test("one decimal, half away from zero, ignoring binary residue", () => {
+  const cases = [
+    [((170.4 - 192) / 192) * 100, "-11,3"],
+    [((225.1 - 200) / 200) * 100, "12,6"],
+    [((205.7 - 200) / 200) * 100, "2,9"],
+    [((197.3 - 200) / 200) * 100, "-1,4"],
+    [0.05, "0,1"],
+    [-0.05, "-0,1"],
+    [0.0499, "0,0"],
+    [-0.0499, "0,0"],
+    [1.005, "1,0"],
+    [-8.788, "-8,8"],
+  ];
+  assert.equal(String(((170.4 - 192) / 192) * 100), "-11.249999999999998", "the residue case is a real one");
+  for (const [value, expected] of cases) assert.equal(formatCsvNumber(value), expected, String(value));
+  assert.equal(roundHalfAway(-2.5, 0), -3);
+  assert.equal(formatNumber(244.65), "244,7");
+});
+
+test("a percentage against a zero base stays empty", () => {
+  const [row2025] = makeComparison([row({ year: 2024, medprof: 0 }), row({ year: 2025, medprof: 10 })]);
+  assert.equal(row2025.percent, null);
+  assert.equal(formatCsvNumber(row2025.percent), "");
+});
+
+test("the number of schools is written in full, singular and plural", () => {
+  assert.equal(schoolsWithData(1), "1 escola com dados");
+  assert.equal(schoolsWithData(2), "2 escolas com dados");
+  assert.equal(schoolsWithData(3), "3 escolas com dados");
+  assert.equal(schoolsWithData(6148), "6.148 escolas com dados");
+  assert.equal(schoolsWithData(0), "nenhuma escola com dados");
+});
+
+test("the reduced-base caution covers the confirmed night case only, with no automatic cut", () => {
+  for (const count of [1, 2, 3]) assert.equal(reducedBaseNotice("NOITE", "9º Ano EF", 2024, count), REDUCED_BASE_NOTICE);
+  assert.equal(reducedBaseNotice("NOITE", "9º Ano EF", 2024, 0), null);
+  assert.equal(reducedBaseNotice("NOITE", "9º Ano EF", 2025, 3), null);
+  assert.equal(reducedBaseNotice("NOITE", "5º Ano EF", 2024, 3), null);
+  for (const period of ["", "GERAL", "MANHÃ", "TARDE"]) assert.equal(reducedBaseNotice(period, "9º Ano EF", 2024, 1), null);
+});
+
+test("each average counts only the schools whose value entered it", () => {
+  const rawRows = [
+    row({ codesc: "1", year: 2024, medprof: 200 }),
+    row({ codesc: "1", year: 2025, medprof: 210 }),
+    row({ codesc: "2", year: 2024, medprof: 220 }),
+    // A escola 3 só tem 2025; a 4 é de outra série; a 5, de outro componente.
+    row({ codesc: "3", year: 2025, medprof: 240 }),
+    row({ codesc: "4", year: 2024, medprof: 300, serieAno: "9º Ano EF" }),
+    row({ codesc: "5", year: 2024, medprof: 100, componente: "MATEMÁTICA" }),
+    // Duas linhas da mesma escola no mesmo ano (geral e turno) contam uma vez só.
+    row({ codesc: "1", year: 2024, medprof: 200, periodo: "TARDE" }),
+  ];
+  const executive = makeExecutiveComparison(rawRows);
+  const key = `${rawRows[0].serieAno}|${rawRows[0].componente}`;
+  const entry = buildStateBenchmark(executive).get(key);
+  assert.deepEqual([entry.schoolCount2024, entry.schoolCount2025], [2, 2]);
+  assert.deepEqual([entry.prof2024, entry.prof2025], [210, 225]);
+  const grouped = groupAverage(executive.filter((item) => item.componente === rawRows[0].componente), "serieAno").find((item) => item.name === rawRows[0].serieAno);
+  assert.deepEqual([grouped.schoolCount2024, grouped.schoolCount2025, grouped.prof2024, grouped.prof2025], [2, 2, 210, 225]);
+  const turn = buildStateBenchmark(makeExecutiveComparison(rawRows.filter((item) => item.periodo === "TARDE"))).get(key);
+  assert.deepEqual([turn.schoolCount2024, turn.schoolCount2025, turn.prof2025], [1, 0, null]);
 });
 
 // --- CSV export -----------------------------------------------------------------------------
@@ -298,7 +390,7 @@ test("toCsv exports headers (including Codigo/Regiao) and escapes fields contain
   const csv = toCsv(detailed);
   const [header, dataLine] = csv.split("\n");
 
-  assert.equal(header, "Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;Diferenca;Variacao %;Status");
+  assert.equal(header, "Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;Diferença calculada pelo Tempo Docente (pontos);Variação calculada pelo Tempo Docente (%)");
   assert.match(dataLine, /"ESCOLA ""TESTE""; LTDA"/);
   assert.match(dataLine, /"42"/);
   assert.match(dataLine, /"3"/);
@@ -454,20 +546,17 @@ test("matchSchoolIndex returns both homonyms for a name-only query, leaving disa
 
 // --- withVariation: client-side hydration of the executive*.json wire shape ---------------------
 
-test("withVariation computes diff/percent/tone/statusLabel from prof2024/prof2025 alone", () => {
+test("withVariation computes diff/percent from prof2024/prof2025 alone", () => {
   // Mirrors how SarespReport.tsx rehydrates a fetched ExecutiveRowSeed (see lib/saresp/types.ts)
   // back into a full ExecutiveRow, without re-running makeExecutiveComparison over raw data it no
   // longer holds in memory.
   const hydrated = withVariation({ codesc: "1", prof2024: 200, prof2025: 215 });
   assert.equal(hydrated.diff, 15);
-  assert.equal(hydrated.tone, "positive");
-  assert.equal(hydrated.statusLabel, "Evolução positiva");
   assert.equal(hydrated.percent, 7.5);
 
   const missingYear = withVariation({ codesc: "2", prof2024: 200, prof2025: null });
   assert.equal(missingYear.diff, null);
-  assert.equal(missingYear.tone, "neutral");
-  assert.equal(missingYear.statusLabel, "Sem comparação");
+  assert.deepEqual(Object.keys(missingYear).sort(), ["codesc", "diff", "percent", "prof2024", "prof2025"]);
 });
 
 test("restrictToYear nulls the other year and recomputes diff, matching what filtering raw rows to one year used to produce", () => {
@@ -477,7 +566,6 @@ test("restrictToYear nulls the other year and recomputes diff, matching what fil
   assert.equal(only2024.prof2024, 200);
   assert.equal(only2024.prof2025, null);
   assert.equal(only2024.diff, null);
-  assert.equal(only2024.statusLabel, "Sem comparação");
 
   const only2025 = restrictToYear(hydrated, "2025");
   assert.equal(only2025.prof2024, null);

@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, Database, FileWarning, Info } from "lucide-react";
+import { CalendarRange, Database, FileWarning, Info, ShieldCheck } from "lucide-react";
 import {
-  buildDiagnosis,
-  buildPriorities,
   buildSchoolStateComparison,
   buildStateBenchmark,
   CSV_BOM,
@@ -18,7 +16,8 @@ import {
   withSearchKey,
   withVariation,
 } from "@/lib/saresp/analysis";
-import { BENCHMARK_LABEL_LONG, BENCHMARK_METHODOLOGY } from "@/lib/saresp/labels";
+import { benchmarkLabels, BENCHMARK_METHODOLOGY, SARESP_SOURCE } from "@/lib/saresp/labels";
+import { buildReportHtml, buildReportText } from "@/lib/saresp/report";
 import type {
   ExecutiveRow,
   ExecutiveRowSeed,
@@ -31,13 +30,15 @@ import type {
   SearchableIdentity,
 } from "@/lib/saresp/types";
 import ComparisonTable from "./ComparisonTable";
-import Diagnosis from "./Diagnosis";
+import ContextoImpressao from "./ContextoImpressao";
 import EvolutionChart from "./EvolutionChart";
 import Filters from "./Filters";
-import Rankings from "./Rankings";
+import FonteOficial from "./FonteOficial";
+import ResultadosEmTexto from "./ResultadosEmTexto";
 import ResultSummaryCards from "./ResultSummaryCards";
 import SchoolVsState from "./SchoolVsState";
 import StateOverview from "./StateOverview";
+import UsoResponsavel from "./UsoResponsavel";
 
 const INITIAL_FILTERS: FilterState = {
   school: "",
@@ -76,10 +77,13 @@ function downloadFile(filename: string, content: string, type = "text/plain;char
   URL.revokeObjectURL(url);
 }
 
+const LOAD_ERROR = "Não foi possível carregar os dados do SARESP.";
+
 async function loadJson<T>(path: string): Promise<T> {
   const response = await fetch(path);
   if (!response.ok) {
-    throw new Error(`Não foi possível carregar ${path}`);
+    // Mensagem para quem usa o site: o caminho do arquivo é detalhe interno e não aparece na tela.
+    throw new Error(LOAD_ERROR);
   }
   return response.json() as Promise<T>;
 }
@@ -124,7 +128,7 @@ export default function SarespReport() {
         setSchoolIndex(indexData.map((entry) => withSearchKey(entry, aliasesData)));
         setDefaultExecutive(executiveSeed.map((seed) => withVariation(seed)));
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : String(loadError));
+        setError(loadError instanceof Error && loadError.message === LOAD_ERROR ? loadError.message : LOAD_ERROR);
       } finally {
         setLoading(false);
       }
@@ -167,7 +171,7 @@ export default function SarespReport() {
   }, [filters.period, defaultExecutive, periodoVariants]);
 
   // State-wide baseline for the current recorte (all filters except the school search) — powers
-  // StateOverview's Rankings/Charts, the benchmark, AND (filtered further by codesc) every
+  // StateOverview's charts, the benchmark, AND (filtered further by codesc) every
   // single-school executive indicator. No fetch: this is a client-side filter over already-loaded
   // data, per componente/série/rede (all present on ExecutiveRow) and ano (restrictToYear).
   const stateExecutiveRows = useMemo(() => {
@@ -206,7 +210,7 @@ export default function SarespReport() {
   const showsDetailedView = isSingleSchool || isAmbiguousWithinCap;
 
   // Instant — a client-side filter over the already-loaded executive layer, not a fetch. This is
-  // what lets a school's summary cards / gap / diagnosis / rankings render before its détail
+  // what lets a school's summary cards, comparison and text render before its détail
   // partition (below) even starts downloading.
   const schoolExecutiveRows = useMemo(() => {
     if (!matchedCodes.length) return [];
@@ -218,10 +222,12 @@ export default function SarespReport() {
     () => (isSingleSchool ? buildSchoolStateComparison(schoolExecutiveRows, stateBenchmark) : []),
     [isSingleSchool, schoolExecutiveRows, stateBenchmark]
   );
-  const diagnosis = useMemo(() => buildDiagnosis(schoolStateRows), [schoolStateRows]);
-  const priorities = useMemo(() => buildPriorities(schoolStateRows), [schoolStateRows]);
-
   const selectedSchoolLabel = useMemo(() => (isSingleSchool ? formatSchoolLabel(matchedEntries[0]) : null), [isSingleSchool, matchedEntries]);
+  const referenceLabel = benchmarkLabels(filters.period).long;
+  const consultedSchool = !hasSchoolQuery
+    ? "nenhuma selecionada (visão geral do recorte)"
+    : (selectedSchoolLabel ??
+      (hasMatches ? `${matchedCount} escolas correspondem à busca “${filters.school}”` : `nenhuma escola encontrada para a busca “${filters.school}”`));
 
   // --- Per-school detail partitions (público/data/saresp/schools/<codesc>.json, ~1-8KB each),
   // fetched only for matched schools within the cap — an ambiguous "prof" (4.417 matches in the
@@ -261,7 +267,7 @@ export default function SarespReport() {
       })
       .catch((loadError) => {
         missingCodes.forEach((codesc) => fetchedSchoolCodes.current.delete(codesc));
-        setDetailError(loadError instanceof Error ? loadError.message : String(loadError));
+        setDetailError(loadError instanceof Error && loadError.message === LOAD_ERROR ? loadError.message : LOAD_ERROR);
       });
   }, [showsDetailedView, matchedCodes, schoolIndexByCode]);
 
@@ -306,26 +312,17 @@ export default function SarespReport() {
   }
 
   function printReport() {
-    const report = [
-      "Relatório SARESP — Tempo Docente",
-      isSingleSchool && selectedSchoolLabel ? `Escola: ${selectedSchoolLabel}` : "Recorte atual (múltiplas escolas)",
-      "",
-      "Resumo por componente e série:",
-      ...schoolExecutiveRows.map((row) => `- ${row.componente} (${row.serieAno}): ${row.prof2024 ?? "-"} -> ${row.prof2025 ?? "-"} (${row.statusLabel})`),
-      "",
-      "Destaques:",
-      ...(diagnosis.destaques.length ? diagnosis.destaques.map((item) => `- ${item}`) : ["- Nenhum."]),
-      "",
-      "Pontos de atenção:",
-      ...(diagnosis.pontosDeAtencao.length ? diagnosis.pontosDeAtencao.map((item) => `- ${item}`) : ["- Nenhum."]),
-      "",
-      "Prioridades para análise:",
-      ...(priorities.length ? priorities.map((item) => `- [${item.priority}] ${item.componente} (${item.serieAno}): ${item.evidencia}`) : ["- Nenhuma."]),
-    ].join("\n");
+    const report = buildReportText({
+      schoolLabel: isSingleSchool ? selectedSchoolLabel : null,
+      period: filters.period,
+      filters,
+      schoolRows: schoolStateRows,
+      matchedRows: schoolExecutiveRows,
+    });
 
     const win = window.open("", "_blank");
     if (!win) return;
-    win.document.write(`<pre>${report.replaceAll("<", "&lt;")}</pre>`);
+    win.document.write(buildReportHtml(report));
     win.document.close();
     win.print();
   }
@@ -340,8 +337,7 @@ export default function SarespReport() {
             </span>
             <h1>Relatório SARESP — 2024 x 2025</h1>
             <p>
-              Analise cada componente curricular separadamente, compare a escola com a {BENCHMARK_LABEL_LONG} no mesmo recorte de série e
-              componente, e acompanhe a distância ano a ano.
+              Consulte uma escola e veja, por componente curricular e série, os resultados de 2024 e 2025 ao lado da {referenceLabel}.
             </p>
           </div>
           <div className="intro-stats">
@@ -361,6 +357,17 @@ export default function SarespReport() {
                 <strong>2024 → 2025</strong>período comparado
               </span>
             </div>
+            <div>
+              <span className="intro-stat-icon">
+                <ShieldCheck size={19} aria-hidden="true" />
+              </span>
+              <span>
+                <strong>Fonte oficial</strong>
+                <a className="intro-source-link" href={SARESP_SOURCE.url} target="_blank" rel="noopener noreferrer">
+                  SEDUC-SP · {SARESP_SOURCE.portal}
+                </a>
+              </span>
+            </div>
           </div>
         </div>
       </section>
@@ -376,62 +383,78 @@ export default function SarespReport() {
         <section className="state-panel error">
           <FileWarning size={28} />
           <strong>{error}</strong>
-          <span>Confira se os arquivos JSON estão em public/data/saresp.</span>
+          <span>Tente recarregar a página.</span>
         </section>
       )}
 
       {!loading && !error && (
+        <Filters filters={filters} options={options} onChange={updateFilter} onSchoolSelect={handleSchoolSelect} onReset={handleReset} />
+      )}
+
+      <UsoResponsavel />
+
+      {!loading && !error && (
         <>
-          <Filters filters={filters} options={options} onChange={updateFilter} onSchoolSelect={handleSchoolSelect} onReset={handleReset} />
+          <ContextoImpressao school={consultedSchool} filters={filters} />
 
           <p className="scope-note">
             <Info size={17} />
-            Esta base cobre apenas 2º, 5º e 9º Ano do Ensino Fundamental — os CSVs de origem não trazem resultados de Ensino Médio. Desde 2023 o EM é
-            avaliado pelo Provão Paulista Seriado, publicado separadamente e sem versão pré-agregada por escola equivalente à proficiência usada aqui.
+            <span>
+              Esta base cobre apenas 2º, 5º e 9º Ano do Ensino Fundamental — os arquivos de origem não trazem resultados de Ensino Médio. Desde 2023 o
+              Ensino Médio é avaliado pelo Provão Paulista Seriado, publicado separadamente e sem resultados por escola equivalentes à proficiência
+              usada aqui.
+            </span>
           </p>
 
           <p className="scope-note">
             <Info size={17} />
-            <strong>Como calculamos a {BENCHMARK_LABEL_LONG}:</strong> {BENCHMARK_METHODOLOGY}
+            <span>
+              <strong>Como calculamos a {referenceLabel}:</strong> {BENCHMARK_METHODOLOGY}
+            </span>
           </p>
 
-          {!hasSchoolQuery && <StateOverview comparison={stateExecutiveRows} />}
+          {!hasSchoolQuery && <StateOverview comparison={stateExecutiveRows} period={filters.period} />}
 
           {hasSchoolQuery && !hasMatches && (
             <p className="overview-hint">
               <FileWarning size={17} />
-              Nenhuma escola encontrada para &quot;{filters.school}&quot;. Verifique o nome digitado.
+              <span>Nenhuma escola encontrada para &quot;{filters.school}&quot;. Verifique o nome digitado.</span>
             </p>
           )}
 
           {isAmbiguousOverCap && (
             <p className="overview-hint">
               <Database size={17} />
-              {matchedCount} escolas correspondem a &quot;{filters.school}&quot; — refine a busca para ver o relatório de uma escola específica.
+              <span>
+                {matchedCount} escolas correspondem a &quot;{filters.school}&quot; — refine a busca para ver o relatório de uma escola específica.
+              </span>
             </p>
           )}
 
           {isSingleSchool && selectedSchoolLabel && (
             <p className="overview-hint">
               <Database size={17} />
-              Escola selecionada: <strong>{selectedSchoolLabel}</strong>
+              <span>
+                Escola selecionada: <strong>{selectedSchoolLabel}</strong>
+              </span>
             </p>
           )}
 
           {isAmbiguousWithinCap && (
             <p className="overview-hint">
               <Database size={17} />
-              {matchedCount} escolas correspondem a &quot;{filters.school}&quot; — refine a busca para ver o relatório completo de uma única escola.
+              <span>
+                {matchedCount} escolas correspondem a &quot;{filters.school}&quot; — refine a busca para ver o relatório completo de uma única escola.
+              </span>
             </p>
           )}
 
           {isSingleSchool && (
             <>
               <ResultSummaryCards rows={schoolExecutiveRows} />
-              <SchoolVsState schoolLabel={selectedSchoolLabel ?? filters.school} rows={schoolStateRows} />
-              <EvolutionChart rows={schoolStateRows} />
-              <Diagnosis diagnosis={diagnosis} priorities={priorities} />
-              <Rankings comparison={schoolExecutiveRows} scope="escola" />
+              <SchoolVsState schoolLabel={selectedSchoolLabel ?? filters.school} rows={schoolStateRows} period={filters.period} />
+              <EvolutionChart rows={schoolStateRows} period={filters.period} />
+              <ResultadosEmTexto rows={schoolStateRows} schoolLabel={selectedSchoolLabel ?? filters.school} period={filters.period} />
             </>
           )}
 
@@ -442,7 +465,14 @@ export default function SarespReport() {
                 <strong>{detailError}</strong>
               </section>
             ) : detailReady ? (
-              <ComparisonTable rows={comparison} stateBenchmark={stateBenchmark} onExport={exportCsv} onPrint={printReport} />
+              <ComparisonTable
+                rows={comparison}
+                stateBenchmark={stateBenchmark}
+                period={filters.period}
+                showNote={!isSingleSchool}
+                onExport={exportCsv}
+                onPrint={printReport}
+              />
             ) : (
               <section className="state-panel">
                 <Database size={24} />
@@ -451,6 +481,8 @@ export default function SarespReport() {
             ))}
         </>
       )}
+
+      <FonteOficial />
     </>
   );
 }

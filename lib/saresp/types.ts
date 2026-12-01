@@ -22,13 +22,6 @@ export interface RawRow {
   medprof: number;
 }
 
-export type Tone = "positive" | "negative" | "neutral";
-
-export interface Variation {
-  label: string;
-  tone: Tone;
-}
-
 interface ComparisonBase {
   codesc: string;
   // See RawRow.codrmet — carried through so exports (toCsv) and the UI can show it alongside
@@ -42,8 +35,6 @@ interface ComparisonBase {
   prof2025: number | null;
   diff: number | null;
   percent: number | null;
-  tone: Tone;
-  statusLabel: string;
 }
 
 // makeComparison() output — keeps período separate, feeds only the detailed table/export.
@@ -52,7 +43,7 @@ export interface DetailedRow extends ComparisonBase {
 }
 
 // makeExecutiveComparison() output — one row per codesc|serieAno|componente, período deduped away.
-// Feeds every summary/ranking/chart/diagnosis indicator.
+// Feeds every summary, chart and comparison shown on the page.
 export type ExecutiveRow = ComparisonBase;
 
 export interface StateBenchmarkEntry {
@@ -66,50 +57,26 @@ export interface StateBenchmarkEntry {
 
 export type StateBenchmark = Map<string, StateBenchmarkEntry>;
 
-export type PositionKey =
-  | "DESTAQUE"
-  | "RECUPERACAO"
-  | "ATENCAO"
-  | "PRIORIDADE"
-  | "SEM_REFERENCIA"
-  | "SEM_EVOLUCAO";
-
-export type PositionTone = "positive" | "negative" | "neutral" | "attention" | "info";
-
-export interface Position {
-  label: string;
-  key: PositionKey;
-  tone: PositionTone;
-}
-
 // buildSchoolStateComparison() output — one row per componente+série for the selected school,
-// with the state benchmark, gap in each year and the 4-bucket classification.
+// with the recorte average and the difference to it in each year. No classification of any kind.
 export interface SchoolStateRow extends ExecutiveRow {
   state2024: number | null;
   state2025: number | null;
+  // Escolas com dados que formam cada média do recorte (0 quando não há média).
+  stateCount2024: number;
+  stateCount2025: number;
   stateDiff: number | null;
   gap2024: number | null;
   gap2025: number | null;
   gapChange: number | null;
   hasStateReference: boolean;
-  position: Position;
 }
 
-export interface DiagnosisResult {
-  destaques: string[];
-  pontosDeAtencao: string[];
-}
-
-export type PriorityLabel = "ALTA" | "ATENÇÃO" | "MONITORAR" | "DESTAQUE";
-
-export interface PriorityRow {
-  key: PositionKey;
-  priority: PriorityLabel;
-  serieAno: SerieAno;
-  componente: Componente;
-  situacao: string;
-  evidencia: string;
-  tone: PositionTone;
+// describeSchoolResults() output — descriptive text only.
+export interface SchoolResultText {
+  key: string;
+  title: string;
+  text: string;
 }
 
 export interface GroupAverageRow {
@@ -117,6 +84,8 @@ export interface GroupAverageRow {
   prof2024: number | null;
   prof2025: number | null;
   diff: number | null;
+  schoolCount2024: number;
+  schoolCount2025: number;
 }
 
 export interface FilterState {
@@ -163,10 +132,10 @@ export interface FilterOptions {
 }
 
 // Wire shape of public/data/saresp/executive*.json — the ExecutiveRow shape minus the fields
-// withVariation derives (diff/percent/tone/statusLabel), which the client recomputes after fetch.
+// withVariation derives (diff/percent), which the client recomputes after fetch.
 // Precomputed at build time by calling makeExecutiveComparison for real (see
 // scripts/saresp/build-data.mjs), so the client never has to run it over the raw 150k+ rows again.
-export type ExecutiveRowSeed = Omit<ExecutiveRow, "diff" | "percent" | "tone" | "statusLabel">;
+export type ExecutiveRowSeed = Omit<ExecutiveRow, "diff" | "percent">;
 
 // Wire shape of public/data/saresp/schools/<codesc>.json — one school's raw rows (both years, every
 // período), trimmed to only what's not already recoverable from the codesc (the fetch key) and the
