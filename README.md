@@ -38,11 +38,12 @@ componente/área e o pipeline de extração/importação de ambas as etapas.
 
 Módulo funcional: **SARESP — relatório por escola**, em `/saresp`. Compara
 proficiência 2024×2025 por escola sempre dentro do mesmo componente curricular e
-série (nunca uma média cruzando Língua Portuguesa e Matemática), com benchmark
-contra a **média das escolas do recorte** (mesma série, componente, rede e demais
-filtros aplicados — ver "Metodologia do benchmark" abaixo, não é a média oficial da
-SEDUC-SP), gap e sua evolução ano a ano, e diagnóstico automático sem causalidade
-inventada. Cobre só Ensino Fundamental (2º, 5º e 9º ano) — o SARESP não avalia mais
+série (nunca uma média cruzando Língua Portuguesa e Matemática), ao lado da
+**média das escolas do recorte** (mesma série, componente, rede e demais filtros
+aplicados — ver "Metodologia do benchmark" abaixo; não é a média oficial da
+SEDUC-SP), com a diferença aritmética para essa média e um texto descritivo. O
+Tempo Docente **não produz ranking nem classifica escolas ou resultados** — ver
+"Apresentação responsável do SARESP". Cobre só Ensino Fundamental (2º, 5º e 9º ano) — o SARESP não avalia mais
 o Ensino Médio desde 2023, isso passou a ser o Provão Paulista Seriado, publicado
 separadamente e sem uma versão pré-agregada por escola equivalente à proficiência
 usada aqui. Ver "Pipeline de dados do SARESP" abaixo.
@@ -160,9 +161,12 @@ lib/bncc/
   search.mjs            filtro de busca/ano/unidade/objeto usado pelo explorer e pela busca global
 lib/saresp/
   types.ts               tipos dos registros/agregações/artefatos do SARESP
-  labels.ts               nomenclatura centralizada do benchmark ("média das escolas do recorte")
-  analysis.ts             dedup de período, camada executiva, classificação, gap, diagnóstico,
-                           identificação/busca de escola (índice, aliases, formatSchoolLabel)
+  labels.ts               nomenclatura do benchmark ("média das escolas do recorte"), fonte oficial
+                           e orientação de leitura exibidas em /saresp
+  analysis.ts             dedup de período, camada executiva, comparação com a média do recorte,
+                           descrição em texto, identificação/busca de escola (índice, aliases,
+                           formatSchoolLabel)
+  report.ts               texto e documento do relatório impresso
 data/bncc/               datasets finais (*.json) + relatórios de importação + README próprio
 data/saresp/source/      CSVs brutos do SARESP (gitignored — ver "Pipeline de dados do SARESP")
 public/data/saresp/      artefatos gerados servidos ao navegador — índice, camada executiva e
@@ -284,19 +288,18 @@ carregado + dados particionados sob demanda:
 - **`executive.json`** (6.292.308 bytes / ~514KB gzip) — a camada executiva (uma
   linha por `codesc × serieAno × componente`, prof2024/prof2025 já casados),
   gerada chamando a mesma `makeExecutiveComparison` de `analysis.ts` usada nos
-  testes, na forma enxuta `ExecutiveRowSeed` (sem `diff`/`percent`/`tone`/
-  `statusLabel` — esses campos derivados são recomputados no cliente via
-  `withVariation`, hoje exportada). É essa camada que alimenta os cartões-resumo,
-  o comparativo Escola × Recorte, o gráfico de evolução, o diagnóstico e os
-  rankings — pra uma escola já resolvida, tudo isso pinta a partir do que já está
-  em memória, sem fetch adicional.
+  testes, na forma enxuta `ExecutiveRowSeed` (sem `diff`/`percent` — esses campos
+  derivados são recomputados no cliente via `withVariation`, hoje exportada). É essa
+  camada que alimenta os cartões-resumo, o comparativo Escola × Recorte, o gráfico
+  de 2024 e 2025 e os resultados em texto — pra uma escola já resolvida, tudo isso
+  pinta a partir do que já está em memória, sem fetch adicional.
 - **`executive-manha.json`** (4.971.164 bytes / ~426KB gzip), **`executive-
   tarde.json`** (3.598.841 bytes / ~303KB gzip) e **`executive-noite.json`**
   (1.114 bytes / 311 bytes gzip) — variantes da camada executiva pré-filtradas
   por período, buscadas sob demanda só quando o filtro Período é MANHÃ/TARDE/
   NOITE. Existem porque o filtro de período é aplicado **antes** de
   `makeExecutiveComparison` rodar — sem essas variantes, escolher MANHÃ/TARDE
-  pararia de afetar Rankings/gráficos/benchmark assim que a página passasse a
+  pararia de afetar gráficos e a média do recorte assim que a página passasse a
   depender só do `executive.json` padrão (que colapsa por `GERAL`). Não é caso
   raro: medido nos dados reais, 79% dos grupos `codesc×serieAno×componente` têm
   linha MANHÃ e 57% têm TARDE, contra 100% com `GERAL` — por isso `GERAL` não
@@ -338,9 +341,9 @@ que consulta uma escola específica nunca baixa mais que o baseline mais uma
 partição de poucos KB.
 
 A lógica de cálculo (dedup de período — prioriza o registro `GERAL` quando existe,
-nunca soma Português+Matemática numa média só, classificação em 4 categorias contra
-o benchmark do recorte, gap e sua evolução, diagnóstico sem causalidade, índice e
-aliases de escola) está em `lib/saresp/analysis.ts`, tipada e sem I/O.
+nunca soma Português+Matemática numa média só, diferença entre as edições e para a
+média do recorte, descrição em texto, índice e aliases de escola) está em
+`lib/saresp/analysis.ts`, tipada e sem I/O.
 `scripts/saresp/build-data.mjs` importa `buildSchoolIndex`/`buildSchoolAliases`/
 `makeExecutiveComparison` direto desse arquivo (extensão `.ts` explícita) em vez de
 duplicar a lógica — só a metade de parsing de CSV (`splitCsvLine`, `decodeCsv`,
@@ -357,6 +360,100 @@ versão pré-agregada por escola). Agregar esse microdado por conta própria arr
 não bater com a proficiência oficial (que normalmente usa escala psicométrica/TRI,
 não média simples) — por isso essa fonte não foi usada.
 
+### Apresentação responsável do SARESP
+
+- **Consulta individual:** a pessoa busca uma escola e vê os valores publicados de
+  2024 e 2025, a comparação com a média das escolas do recorte, gráfico, texto
+  descritivo, tabela por período e exportação em CSV.
+- **Comparação por período:** sem período selecionado, a referência é a média geral
+  (resultado `GERAL` de cada escola) e, na tabela detalhada, só as linhas `GERAL` são
+  comparadas. Com um turno selecionado, a referência é a média daquele turno. Um
+  turno nunca é comparado com a média geral, e todo rótulo diz de qual média se
+  trata (`benchmarkLabels` e `detailReference` em `lib/saresp/`).
+- **Sem agregado entre anos escolares:** os resultados são mostrados por ano/série.
+  O site não calcula média única juntando 2º, 5º e 9º ano: não há base documental
+  para esse número. (Isso não afirma que as escalas sejam incomparáveis; o sumário
+  executivo de 2024 descreve itens numa mesma escala.)
+- **Base de cada média:** toda média calculada pelo Tempo Docente mostra quantas
+  escolas com dados a formam (a mesma contagem usada no cálculo). A cautela "Base
+  reduzida; interprete esta média com cautela." aparece no caso confirmado do
+  período noturno (9º ano de 2024, três escolas). Não há limite oficial nem
+  critério geral definido; essa definição está pendente.
+- **CSV:** separado por `;`, UTF-8 com BOM, vírgula decimal e uma casa, como na tela
+  (a fonte publica a proficiência com no máximo uma casa). Sem coluna de situação.
+  Textos que uma planilha leria como fórmula recebem um apóstrofo à frente. Ver
+  "Variação percentual no CSV" abaixo.
+- **Impressão:** filtros, busca, botões e navegação não saem no papel; o recorte
+  consultado aparece escrito. As legendas se distinguem por preenchimento (cheio ou
+  listrado) e traço (contínuo ou tracejado), não só por cor.
+- **Sem ranking e sem classificação própria:** o site não lista escolas por
+  resultado, alta ou queda, e não atribui rótulos como situação ou prioridade. O
+  gráfico e as tabelas não usam cores de julgamento. A ordem é sempre fixa (nome,
+  componente, série), nunca pelo valor.
+- **Descrever, não julgar:** diferenças aparecem com sinal; uma diferença que
+  arredonda para zero aparece como `0,0`.
+- **Orientação de leitura:** o bloco "Como ler estes resultados" é uma orientação do
+  Tempo Docente (não é citação da SEDUC-SP). Redação aprovada sobre a variação:
+  "A variação entre edições é um dado observável que deve ser interpretado no contexto da escola. Isoladamente, ela não explica as causas da mudança nem permite atribuir mérito ou responsabilidade."
+- **Fonte oficial:** "Proficiência do SARESP por Escola", Dados Abertos da Educação
+  (SEDUC-SP, Subsecretaria de Planejamento da Rede Escolar), com
+  [dicionário de dados](https://dados.educacao.sp.gov.br/dicionario-de-dados-proficiencia-saresp).
+- **Edições disponíveis no site:** 2024 e 2025; 2º, 5º e 9º ano do Ensino
+  Fundamental; Língua Portuguesa e Matemática. O portal publica também anos
+  anteriores, não usados aqui.
+- **Situação da base:** em 30/11/2026, os arquivos de 2024 e 2025 publicados no
+  portal eram idênticos, byte a byte, aos usados para gerar `public/data/saresp/`
+  (o portal indicava atualização do conjunto em 15/06/2026). Não há atualização
+  automática: repita a comparação antes de publicar uma mudança de dados.
+- **Limitações conhecidas:** a base não informa número de estudantes avaliados nem
+  níveis de proficiência (a SEDUC-SP os descreve nos boletins por escola, que o site
+  não usa); as médias do recorte são simples, sem ponderação; há registros sem valor
+  nos arquivos (ignorados); sem JavaScript os resultados não são carregados.
+
+### Valores oficiais e cálculos do Tempo Docente
+
+- **Vem da fonte:** a proficiência (`medprof`) de cada escola, por série, componente,
+  período e edição, e a identificação da escola (código, nome, rede e região). Esses
+  valores aparecem sem alteração, só formatados com uma casa decimal.
+- **Calculado pelo Tempo Docente:** a diferença em pontos entre as edições
+  (`2025 − 2024`); a variação percentual (só no CSV); a média simples das escolas do
+  recorte, a diferença entre a escola e essa média e a mudança nessa diferença; a
+  contagem de escolas com dados e o número de registros no recorte.
+- **Texto gerado:** o bloco "Resultados em texto" e o relatório para impressão
+  descrevem, em frases, os mesmos valores acima.
+- **Arredondamento:** o que o site mostra tem uma casa decimal. Cada conta usa os
+  valores sem arredondar e só o resultado é arredondado, por isso uma diferença entre
+  médias pode divergir em 0,1 da subtração feita com os números já arredondados.
+- **Aviso na página:** "Diferenças em pontos e variações percentuais são calculadas pelo Tempo Docente com base nos valores oficiais das edições consultadas."
+  Aparece uma vez por consulta, junto da primeira tela com diferenças, e no relatório
+  de uma escola. A visão geral não mostra diferenças.
+- **Leitura:** esses cálculos não são classificações oficiais da SEDUC-SP e não
+  indicam causa, mérito ou responsabilidade.
+
+### Variação percentual no CSV (cálculo do Tempo Docente)
+
+A coluna `Variação calculada pelo Tempo Docente (%)` **não é publicada pela fonte**.
+
+- **O que é oficial:** a proficiência (`medprof`) de cada escola, por série,
+  componente, período e edição. Nas colunas `Prof 2024` e `Prof 2025` ela aparece como
+  publicada.
+- **O que é derivado:** a coluna `Diferença calculada pelo Tempo Docente (pontos)`
+  (`Prof 2025 − Prof 2024`) e a variação percentual, ambas calculadas pelo site.
+- **Fórmula:** `(medprof de 2025 − medprof de 2024) ÷ medprof de 2024 × 100`, com os
+  dois valores da mesma escola, série, componente e período (`withVariation` em
+  `lib/saresp/analysis.ts`).
+- **Ausência:** se faltar um dos dois anos, a diferença e a variação ficam vazias
+  (nunca zero).
+- **Divisão por zero:** se o valor de 2024 for zero, a variação fica vazia. Não há
+  zero na base atual.
+- **Precisão e arredondamento:** uma casa decimal, com vírgula; a metade é
+  arredondada para longe do zero (`-11,25` vira `-11,3`; `2,85` vira `2,9`),
+  descontado o resíduo de ponto flutuante (`roundHalfAway`). O arredondamento só
+  afeta o texto exportado, não os cálculos.
+- **Zero negativo:** o que arredonda para zero sai como `0,0`.
+- **Leitura:** a variação não é classificação e não indica causa, mérito ou
+  responsabilidade.
+
 ### Metodologia do benchmark ("média das escolas do recorte")
 
 O número comparado contra cada escola em `/saresp` **não é a média oficial da rede
@@ -364,11 +461,17 @@ estadual** divulgada pela SEDUC-SP. É a média simples (não ponderada por matr
 da proficiência de todas as escolas que atendem aos filtros aplicados no momento —
 mesma série/ano, componente curricular, rede e demais filtros ativos
 (`buildStateBenchmark` em `lib/saresp/analysis.ts`, agrupada estritamente por
-`serieAno|componente`, nunca misturando série ou componente diferentes). A UI
-chama esse valor de "média das escolas do recorte" (não "média do Estado") e expõe
+`serieAno|componente`, nunca misturando série ou componente diferentes). Sem filtro
+de período entra o resultado `GERAL` de cada escola; com um turno, só os resultados
+dele. A UI chama esse valor de "média geral das escolas do recorte" ou "média das
+escolas do recorte no período da manhã/tarde/noite" (não "média do Estado") e expõe
 essa explicação diretamente na página — ver o texto centralizado em
 `lib/saresp/labels.ts`, que é a única fonte da palavra usada em toda a interface e
-nas frases do diagnóstico, para o texto nunca divergir entre componentes.
+nos resultados em texto, para o texto nunca divergir entre componentes.
+
+Cada média exibida vem acompanhada do número de escolas com dados que entraram
+nela (`schoolCount2024`/`schoolCount2025`): uma linha por escola na camada resumida,
+só valores existentes, no mesmo ano, série, componente, período e rede do cálculo.
 
 Por que não pesar por matrícula: o CSV oficial de proficiência por escola não traz
 o número de alunos avaliados por registro — só a proficiência agregada. Ponderar

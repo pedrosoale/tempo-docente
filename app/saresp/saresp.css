@@ -6,15 +6,6 @@
   --danger-dark: #a53a30;
   --danger-tint: #fbeae8;
   --success-tint: #eaf7f3;
-  --neutral-tint: rgba(18, 53, 91, 0.07);
-  /* Âmbar de "atenção" — única cor nova aprovada nesta etapa (não deriva de
-     um tom já usado no site). Substitui o reaproveitamento de --danger-dark
-     em .tone-atencao, que deixava "Atenção" com o mesmo texto vermelho de
-     "Prioridade" (erro), difíceis de distinguir numa tabela de diagnóstico.
-     Contraste calculado: #a6570f sobre #fbf0e2 = 4.68:1; sobre #ffffff =
-     5.26:1; sobre #fafaf7 = 5.03:1 — todos acima do mínimo AA de 4.5:1. */
-  --warning: #a6570f;
-  --warning-tint: #fbf0e2;
 }
 
 /* Intro band */
@@ -160,8 +151,7 @@
   margin-bottom: 20px;
 }
 
-.panel-heading h2,
-.ranking-title h2 {
+.panel-heading h2 {
   margin: 4px 0 0;
   color: var(--navy);
   font-size: 19px;
@@ -230,14 +220,13 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   font-size: 13px;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 160ms ease;
 }
 
+/* O anel de foco é o global (:focus-visible, 3px em --color-focus); aqui só a borda acompanha. */
 .filter-field select:focus,
 .filter-field input:focus {
-  border-color: var(--teal);
-  outline: 0;
-  box-shadow: 0 0 0 3px rgba(24, 174, 143, 0.12);
+  border-color: var(--teal-dark);
 }
 
 .school-filter {
@@ -281,9 +270,12 @@
   cursor: pointer;
 }
 
+/* Opção percorrida pelo teclado (o foco fica no campo): anel por dentro, para a lista rolável não cortar. */
 .combobox-option.is-active {
   color: var(--navy);
   background: var(--success-tint);
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
 }
 
 .combobox-note {
@@ -307,9 +299,10 @@
   letter-spacing: -0.02em;
 }
 
+/* 280px é o mínimo em que cabem as três colunas do cartão, com folga para três algarismos e sinal. */
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -318,20 +311,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--white);
-}
-
-.summary-card.positive {
-  border-color: #bfe3d9;
-  background: var(--success-tint);
-}
-
-.summary-card.negative {
-  border-color: #eccac5;
-  background: var(--danger-tint);
-}
-
-.summary-card.neutral {
-  background: var(--mist);
 }
 
 .summary-card-label {
@@ -344,27 +323,11 @@
   text-transform: uppercase;
 }
 
-.summary-card.positive .summary-card-label {
-  color: var(--teal-dark);
-}
-
-.summary-card.negative .summary-card-label {
-  color: var(--danger-dark);
-}
-
 .summary-card-note {
   margin: 14px 0 0;
   color: var(--muted);
   font-size: 12px;
   font-weight: 650;
-}
-
-.summary-card.positive .summary-card-note {
-  color: var(--teal-dark);
-}
-
-.summary-card.negative .summary-card-note {
-  color: var(--danger-dark);
 }
 
 /* Overview hint (state view, before a school is chosen) */
@@ -402,6 +365,13 @@
   line-height: 1.55;
 }
 
+/* Ícone e texto são duas colunas; o texto inteiro fica num só bloco, sem partir o rótulo em coluna estreita. */
+.scope-note > span,
+.overview-hint > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .scope-note svg {
   flex-shrink: 0;
   margin-top: 2px;
@@ -416,16 +386,23 @@
   font-size: 12px;
 }
 
-/* Shared 3-stat row (2024 / 2025 / Variação) — used by ResultSummaryCards */
+/* Shared 3-stat row (2024 / 2025 / diferença em pontos) — used by ResultSummaryCards */
 
 .compare-values {
   display: flex;
-  gap: 22px;
+  flex-wrap: wrap;
+  gap: 12px 22px;
 }
 
 .compare-values > div {
   display: grid;
   gap: 4px;
+}
+
+/* A terceira coluna (diferença) ocupa o que sobra: o rótulo quebra entre palavras antes de a coluna
+   descer para outra linha, o que só acontece se nem a palavra mais longa couber. */
+.compare-values > div:last-child {
+  flex: 1 1 0;
 }
 
 .compare-values small {
@@ -446,12 +423,6 @@
 
 /* Charts */
 
-.ranking-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
 .chart-panel {
   min-width: 0;
 }
@@ -462,37 +433,6 @@
      estreitas (contêiner < 360px) o painel ocupa a coluna inteira em vez de estourar a viewport. */
   grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 20px;
-}
-
-.chart-stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  color: var(--soft-ink);
-  background: var(--mist);
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.chart-stat svg {
-  color: var(--muted);
-}
-
-.chart-stat span {
-  margin-left: 4px;
-  font-size: 12px;
-}
-
-.chart-stat.positive-text {
-  background: var(--success-tint);
-}
-
-.chart-stat.negative-text {
-  background: var(--danger-tint);
 }
 
 /* Slope chart (school x componente, 2024 vs 2025) */
@@ -528,6 +468,7 @@
 }
 
 .slope-label-diff {
+  fill: var(--soft-ink);
   font-family: var(--font-geist-mono), monospace;
   font-size: 11.5px;
   font-weight: 700;
@@ -540,156 +481,102 @@
   font-style: italic;
 }
 
-.slope-legend {
+.chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-  margin-top: 8px;
+  gap: 8px 18px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.slope-legend-item {
+.chart-legend li {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 7px;
   color: var(--soft-ink);
   font-size: 12px;
 }
 
-.slope-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+.chart-legend svg {
   flex-shrink: 0;
 }
 
-.slope-dot.positive {
-  background: var(--teal-dark);
+/* Base das médias: quantas escolas formam cada número calculado pelo site */
+
+.mean-base,
+.mean-caution {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-geist-sans), sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: normal;
 }
 
-.slope-dot.negative {
-  background: var(--danger-dark);
-}
-
-.slope-dot.neutral {
-  background: var(--soft-ink);
-}
-
-.slope-dot.state {
-  background: var(--muted);
-}
-
-/* Rankings */
-
-.ranking-card ol {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ranking-card li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 14px;
-  padding: 12px 14px;
-  background: var(--mist);
-  border-radius: 10px;
-}
-
-.ranking-card li > span {
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.ranking-card small {
-  color: var(--muted);
-}
-
-.ranking-card strong {
-  grid-row: span 2;
-  align-self: center;
-  font-family: var(--font-geist-mono), monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-.ranking-empty {
-  margin: 0;
-  padding: 14px;
-  border-radius: 10px;
-  color: var(--muted);
-  background: var(--mist);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.ranking-title {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 16px;
-  color: var(--navy);
-}
-
-.positive-text {
-  color: var(--teal-dark);
-}
-
-.negative-text {
-  color: var(--danger-dark);
-}
-
-.diff-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 700;
+.mean-base {
   color: var(--soft-ink);
 }
 
-/* Diagnóstico dos resultados */
-
-.diagnosis-heading {
-  margin: 20px 0 10px;
+.mean-caution {
   color: var(--navy);
-  font-size: 14px;
   font-weight: 700;
 }
 
-.diagnosis-heading:first-of-type {
-  margin-top: 0;
+.saresp-main .mean-table {
+  width: 100%;
+  min-width: 0;
+  margin-top: 14px;
+  table-layout: fixed;
 }
 
-.diagnostic-list {
-  display: grid;
-  margin-bottom: 4px;
-}
-
-.diagnostic-list p {
-  display: flex;
-  gap: 10px;
-  margin: 0;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+.saresp-main .mean-table caption {
+  margin-bottom: 6px;
   color: var(--soft-ink);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
 }
 
-.diagnostic-list p:last-child {
+.saresp-main .mean-table th,
+.saresp-main .mean-table td {
+  padding: 8px 6px;
+  overflow-wrap: break-word;
+}
+
+.saresp-main .mean-table thead th {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.saresp-main .mean-table tbody th {
+  color: var(--navy);
+  background: transparent;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.saresp-main .mean-table tbody tr:last-child th {
   border-bottom: 0;
 }
 
-.diagnostic-list svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--teal-dark);
+.mean-bases {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--soft-ink);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.diagnostic-list.attention svg {
-  /* Mesmo âmbar de .tone-atencao — "Pontos de atenção" não deve usar o mesmo
-     vermelho de "Prioridades"/erro (ver comentário nos tokens no topo deste arquivo). */
-  color: var(--warning);
+/* Recorte consultado: só existe no papel */
+
+.print-context {
+  display: none;
 }
 
 .table-note {
@@ -697,33 +584,6 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
-}
-
-/* Classificação analítica (Destaque / Em recuperação / Atenção / Prioridade / Sem referência) */
-
-.tone-destaque {
-  color: var(--teal-dark);
-  background: var(--success-tint);
-}
-
-.tone-recuperacao {
-  color: var(--navy);
-  background: var(--neutral-tint);
-}
-
-.tone-atencao {
-  color: var(--warning);
-  background: var(--warning-tint);
-}
-
-.tone-prioridade {
-  color: var(--danger-dark);
-  background: var(--danger-tint);
-}
-
-.tone-sem-referencia {
-  color: var(--muted);
-  background: var(--mist);
 }
 
 /* Table */
@@ -776,27 +636,117 @@
   font-variant-numeric: tabular-nums;
 }
 
-.status {
-  display: inline-flex;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 720;
+/* Resultados em texto: os mesmos números dos cartões, em frases */
+
+.result-text-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.status.positive {
-  color: var(--teal-dark);
-  background: var(--success-tint);
+.result-text-list li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--soft-ink);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
-.status.negative {
-  color: var(--danger-dark);
-  background: var(--danger-tint);
+.result-text-list li:last-child {
+  border-bottom: 0;
 }
 
-.status.neutral {
+.result-text-list strong {
   color: var(--navy);
-  background: var(--neutral-tint);
+}
+
+.result-text-context {
+  margin: 0 0 4px;
+  color: var(--soft-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Atribuição dos cálculos: texto mais escuro que o das outras notas, para ler bem também em cinza. */
+.derived-note {
+  color: var(--soft-ink);
+}
+
+.slope-diff-note {
+  margin: 8px 0 0;
+  color: var(--soft-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Uso responsável e fonte oficial */
+
+.responsible-panel h2,
+.source-panel h2 {
+  margin: 4px 0 12px;
+  color: var(--navy);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.responsible-panel ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+  color: var(--soft-ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.source-panel dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px 24px;
+  margin: 0;
+}
+
+.source-panel dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.source-panel dd {
+  margin: 4px 0 0;
+  color: var(--soft-ink);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.source-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 18px 0 0;
+}
+
+.source-links a,
+.intro-source-link {
+  color: var(--color-link-strong);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.source-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 13px;
 }
 
 /* Loading / error state */
@@ -860,8 +810,7 @@
     padding: 36px 0 40px;
   }
 
-  .filters-grid,
-  .ranking-grid {
+  .filters-grid {
     grid-template-columns: 1fr;
   }
 
@@ -871,5 +820,235 @@
 
   .panel-heading {
     flex-direction: column;
+  }
+}
+
+/* Impressão da própria página (Ctrl+P). As regras só valem onde existe o conteúdo do SARESP. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body:has(.saresp-main) {
+    background: var(--white);
+  }
+
+  /* Fora do papel: navegação, filtros, busca, botões, dicas de uso e os cartões do topo (a fonte
+     completa está no fim da página). O recorte consultado passa a aparecer escrito. */
+  body:has(.saresp-main) .site-header,
+  body:has(.saresp-main) .footer,
+  body:has(.saresp-main) .skip-link,
+  .saresp-main .filters-panel,
+  .saresp-main .intro-stats,
+  .saresp-main .dashboard-intro p,
+  .saresp-main .overview-hint,
+  .saresp-main button,
+  .saresp-main input,
+  .saresp-main select,
+  .saresp-main .table-actions,
+  .saresp-main .combobox-listbox,
+  .saresp-main .recharts-tooltip-wrapper {
+    display: none;
+  }
+
+  .saresp-main .print-context {
+    display: block;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    break-inside: avoid;
+  }
+
+  .saresp-main .print-context h2 {
+    margin: 0 0 6px;
+    color: var(--navy);
+    font-size: 14px;
+  }
+
+  .saresp-main .print-context dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    margin: 0;
+    font-size: 11px;
+  }
+
+  .saresp-main .print-context dl > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .saresp-main .print-context dt {
+    font-weight: 700;
+  }
+
+  .saresp-main .print-context dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .saresp-main {
+    width: auto;
+    padding: 0;
+  }
+
+  .saresp-main::before {
+    content: "Tempo Docente · tempodocente.com.br/saresp";
+    display: block;
+    margin-bottom: 8px;
+    font-size: 10px;
+  }
+
+  .saresp-main .dashboard-intro {
+    padding: 0 0 12px;
+    background: none;
+  }
+
+  .saresp-main .dashboard-intro::after {
+    display: none;
+  }
+
+  .saresp-main .dashboard-intro-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .saresp-main .panel {
+    margin-bottom: 12px;
+    padding: 12px;
+  }
+
+  .saresp-main .summary-section,
+  .saresp-main .summary-card,
+  .saresp-main .chart-panel,
+  .saresp-main .responsible-panel,
+  .saresp-main .source-panel,
+  .saresp-main .scope-note,
+  .saresp-main .narrative-panel,
+  .saresp-main .panel-heading,
+  .saresp-main .result-text-list li,
+  .saresp-main tr {
+    break-inside: avoid;
+  }
+
+  .saresp-main h2,
+  .saresp-main .panel-heading,
+  .saresp-main .result-text-context,
+  .saresp-main .comparison-note,
+  .saresp-main .derived-note {
+    break-after: avoid;
+  }
+
+  .saresp-main .component-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .saresp-main .slope-wrap,
+  .saresp-main .table-wrap {
+    overflow: visible;
+  }
+
+  .saresp-main .slope-wrap svg {
+    width: 100%;
+    max-width: 560px;
+    height: auto;
+  }
+
+  .saresp-main table {
+    min-width: 0;
+    table-layout: auto;
+    font-size: 9px;
+  }
+
+  .saresp-main th,
+  .saresp-main td {
+    padding: 4px;
+    font-size: 9px;
+    letter-spacing: 0;
+    overflow-wrap: normal;
+  }
+
+  .saresp-main th {
+    font-size: 7px;
+  }
+
+  .saresp-main .mean-base,
+  .saresp-main .mean-caution {
+    font-size: 8px;
+  }
+
+  .saresp-main .mean-table caption,
+  .saresp-main .mean-bases {
+    font-size: 10px;
+  }
+
+  .saresp-main .mean-table,
+  .saresp-main .mean-bases li {
+    break-inside: avoid;
+  }
+
+  /* Um número nunca se divide entre duas linhas. */
+  .saresp-main td.numeric {
+    white-space: nowrap;
+  }
+
+  /* Blocos mais compactos no papel, para cada seção caber inteira na sua página. */
+  .saresp-main .summary-section h2 {
+    margin-bottom: 8px;
+  }
+
+  .saresp-main .summary-grid {
+    gap: 8px;
+  }
+
+  .saresp-main .summary-card {
+    padding: 8px 12px;
+  }
+
+  .saresp-main .summary-card-label {
+    margin-bottom: 6px;
+  }
+
+  .saresp-main .compare-values strong {
+    font-size: 1rem;
+  }
+
+  .saresp-main .scope-note {
+    margin-bottom: 8px;
+    padding: 6px 10px;
+  }
+
+  .saresp-main .slope-wrap svg {
+    max-width: 480px;
+  }
+
+  /* O aviso da tabela não se parte entre duas páginas. */
+  .saresp-main .comparison-note {
+    margin-top: 6px;
+    break-inside: avoid;
+  }
+
+  /* Na tabela detalhada, o cabeçalho longo da diferença quebra em linhas sem alargar a coluna (a
+     oitava), e o ano/série (a terceira) fica numa linha só. */
+  .saresp-main .table-panel th:nth-child(8) {
+    width: 9%;
+  }
+
+  .saresp-main .table-panel td:nth-child(3) {
+    white-space: nowrap;
+  }
+
+  .saresp-main .source-links a::after {
+    content: " (" attr(href) ")";
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+
+  .saresp-main .source-links {
+    display: grid;
+  }
+
+  .saresp-main .source-links a {
+    display: block;
+    overflow-wrap: anywhere;
   }
 }

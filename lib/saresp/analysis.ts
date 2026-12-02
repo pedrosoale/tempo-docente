@@ -2,25 +2,19 @@
 // import graph also resolves under Node's native ESM loader with `--experimental-strip-types` —
 // that's what lets tests/saresp-analysis.test.mjs import this file directly, with no bundler step,
 // consistent with how the rest of the test suite runs (see README "Pipeline de dados do SARESP").
-import { BENCHMARK_LABEL_LONG } from "./labels.ts";
+import { benchmarkLabels, reducedBaseNotice, schoolsWithData } from "./labels.ts";
 import type {
   Componente,
   DetailedRow,
-  DiagnosisResult,
   ExecutiveRow,
   GroupAverageRow,
-  Position,
-  PositionKey,
-  PriorityLabel,
-  PriorityRow,
   RawRow,
   SchoolAliasesMap,
   SchoolIdentity,
+  SchoolResultText,
   SchoolStateRow,
   SearchableIdentity,
   StateBenchmark,
-  Tone,
-  Variation,
 } from "./types.ts";
 
 export function average(values: Array<number | null | undefined>): number | null {
@@ -29,17 +23,32 @@ export function average(values: Array<number | null | undefined>): number | null
   return valid.reduce((sum, value) => sum + value, 0) / valid.length;
 }
 
-export function formatNumber(value: number | null | undefined, digits = 1): string {
-  if (!Number.isFinite(value as number)) return "-";
-  return (value as number).toLocaleString("pt-BR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+// Arredondamento para a casa pedida, com a metade indo para longe do zero. A folga de 1e-9 absorve o
+// resíduo binário: -11,249999999999998 é -11,25 e vira -11,3 (sem ela, viraria -11,2).
+export function roundHalfAway(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return (Math.sign(value) * Math.floor(Math.abs(value) * factor + 0.5 + 1e-9)) / factor;
 }
 
+// Base única da formatação decimal em pt-BR, usada na tela e no CSV. Só muda a apresentação: os
+// cálculos continuam com os números originais. Um valor que arredonda para zero sai sem sinal.
+function formatDecimal(value: number, digits: number, useGrouping: boolean): string {
+  const text = roundHalfAway(value, digits).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping });
+  return /^-0(,0+)?$/.test(text) ? text.slice(1) : text;
+}
+
+export function formatNumber(value: number | null | undefined, digits = 1): string {
+  if (!Number.isFinite(value as number)) return "-";
+  return formatDecimal(value as number, digits, true);
+}
+
+// Uma diferença que arredonda para zero aparece como "0,0": "+0,0" ou "-0,0" sugeririam um sentido
+// que o número exibido não tem.
 export function formatSigned(value: number | null | undefined, digits = 1): string {
   if (!Number.isFinite(value as number)) return "-";
-  return `${(value as number) > 0 ? "+" : ""}${formatNumber(value, digits)}`;
+  const magnitude = formatNumber(Math.abs(value as number), digits);
+  if (/^0(,0+)?$/.test(magnitude)) return magnitude;
+  return `${(value as number) > 0 ? "+" : "-"}${magnitude}`;
 }
 
 export function toTitleCase(value: string): string {
@@ -68,7 +77,7 @@ export function formatSchoolLabel(row: SchoolIdentity): string {
 // the source data (confirmed: codesc 10603 was "CEMEB TERRA BRASILIS" in 2024, "CEMEB PROFESSORA
 // ELIZABETH OLIVEIRA RODRIGUES" in 2025); without this, whichever row happened to be inserted
 // first (always a 2024 row, since rows are loaded as [...data2024, ...data2025]) would win,
-// showing a stale name in the picker, tables and rankings regardless of the school's current name.
+// showing a stale name in the picker and tables regardless of the school's current name.
 function latestIdentityByCode(rows: RawRow[]): Map<string, RawRow> {
   const latest = new Map<string, RawRow>();
   rows.forEach((row) => {
@@ -180,45 +189,36 @@ export function groupAverage<T extends Averageable>(rows: T[], key: keyof T): Gr
     prof2024: average(group.prof2024),
     prof2025: average(group.prof2025),
     diff: average(group.diff),
+    // Quantos valores válidos entraram em cada média (uma linha por escola na camada resumida).
+    schoolCount2024: group.prof2024.length,
+    schoolCount2025: group.prof2025.length,
   }));
 }
 
-export const VARIATION_THRESHOLD = 1;
-
-// Central classifier for a school's own year-over-year change. A diff between -1 and +1 has no
-// statistical backing to be called "stable", so it's labeled as a plain description instead.
-export function classifyVariation(diff: number | null): Variation {
-  if (!Number.isFinite(diff as number)) return { label: "Sem comparação", tone: "neutral" };
-  if ((diff as number) > VARIATION_THRESHOLD) return { label: "Evolução positiva", tone: "positive" };
-  if ((diff as number) < -VARIATION_THRESHOLD) return { label: "Evolução negativa", tone: "negative" };
-  return { label: "Pequena variação", tone: "neutral" };
-}
-
 // Shared by makeComparison/makeExecutiveComparison — both pair prof2024/prof2025 into the same
-// diff/percent/tone/statusLabel shape, just at a different grouping granularity. Also exported for
-// SarespReport.tsx: public/data/saresp/executive*.json ships the ExecutiveRowSeed shape (prof2024/
-// prof2025 only, no derived fields — see lib/saresp/types.ts) to avoid shipping ~3MB of repeated
-// diff/percent/tone/statusLabel JSON, so the client calls this directly to rehydrate each fetched
-// row into a full ExecutiveRow instead of re-running makeExecutiveComparison over raw data it no
-// longer holds in memory.
+// diff/percent shape, just at a different grouping granularity. These are arithmetic differences
+// between the two published averages: the site does not label them (no good/bad, no categories).
+// Also exported for SarespReport.tsx: public/data/saresp/executive*.json ships the ExecutiveRowSeed
+// shape (prof2024/prof2025 only, no derived fields — see lib/saresp/types.ts) to avoid shipping
+// repeated derived JSON, so the client calls this directly to rehydrate each fetched row into a full
+// ExecutiveRow instead of re-running makeExecutiveComparison over raw data it no longer holds.
 export function withVariation<T extends { prof2024: number | null; prof2025: number | null }>(
   item: T
-): T & { diff: number | null; percent: number | null; tone: Tone; statusLabel: string } {
+): T & { diff: number | null; percent: number | null } {
   const diff =
     Number.isFinite(item.prof2024 as number) && Number.isFinite(item.prof2025 as number)
       ? (item.prof2025 as number) - (item.prof2024 as number)
       : null;
   const percent = Number.isFinite(diff as number) && item.prof2024 !== 0 ? ((diff as number) / (item.prof2024 as number)) * 100 : null;
-  const variation = classifyVariation(diff);
 
-  return { ...item, diff, percent, tone: variation.tone, statusLabel: variation.label };
+  return { ...item, diff, percent };
 }
 
 // Reproduces "as if only one year's raw data existed" on an already-hydrated ExecutiveRow. Used by
 // SarespReport.tsx's Ano filter (2024/2025/Comparativo), which used to filter raw rows before
 // makeExecutiveComparison ever ran; now that the client filters the precomputed executive layer
-// instead, restricting to one year means nulling the other side and recomputing diff/percent/tone/
-// statusLabel via withVariation (a lone year can never have a diff). Any other value (i.e. "" or
+// instead, restricting to one year means nulling the other side and recomputing diff/percent
+// via withVariation (a lone year can never have a diff). Any other value (i.e. "" or
 // "Comparativo") returns the row untouched — both years are already correctly hydrated, so there's
 // nothing to recompute.
 export function restrictToYear(row: ExecutiveRow, year: string): ExecutiveRow {
@@ -228,8 +228,8 @@ export function restrictToYear(row: ExecutiveRow, year: string): ExecutiveRow {
 }
 
 // Detailed comparison: groups by codesc|serieAno|periodo|componente, so GERAL/MANHÃ/TARDE/NOITE
-// stay as separate rows. Feeds ONLY the detailed table, filters and CSV export — every executive
-// indicator (cards, rankings, charts, diagnosis) must go through makeExecutiveComparison instead,
+// stay as separate rows. Feeds ONLY the detailed table, filters and CSV export — every summary
+// indicator (cards, charts, comparison) must go through makeExecutiveComparison instead,
 // otherwise a school with both a GERAL and a TARDE record for the same result gets counted twice.
 export function makeComparison(rows: RawRow[]): DetailedRow[] {
   const identityByCode = latestIdentityByCode(rows);
@@ -285,8 +285,8 @@ function dedupeByPeriodo(rawRowsForKey: RawRow[]): number | null {
 }
 
 // Executive comparison: one row per codesc|serieAno|componente (no período dimension), built from
-// deduped raw rows. This is the layer every indicator (summary cards, rankings, charts, gap,
-// diagnosis, priorities) must be built on top of — never the raw/detailed rows.
+// deduped raw rows. This is the layer every indicator (summary cards, charts, comparison with the
+// recorte) must be built on top of — never the raw/detailed rows.
 export function makeExecutiveComparison(rawRows: RawRow[]): ExecutiveRow[] {
   const identityByCode = latestIdentityByCode(rawRows);
   const byYearGroup = new Map<string, RawRow[]>();
@@ -368,65 +368,8 @@ export function buildStateBenchmark(executiveRows: ExecutiveRow[]): StateBenchma
   return benchmark;
 }
 
-// CSS class per classification key — co-located with classifySchoolPosition so the two never drift apart.
-export const POSITION_BADGE_CLASS: Record<PositionKey, string> = {
-  DESTAQUE: "tone-destaque",
-  RECUPERACAO: "tone-recuperacao",
-  ATENCAO: "tone-atencao",
-  PRIORIDADE: "tone-prioridade",
-  SEM_REFERENCIA: "tone-sem-referencia",
-  SEM_EVOLUCAO: "tone-sem-referencia",
-};
-
-// Central 4-bucket classifier: position vs. the state benchmark crossed with the school's own
-// evolution, within the SAME componente+série — never Português vs. Matemática absolute scores.
-export function classifySchoolPosition({
-  schoolDiff,
-  gap2024,
-  gap2025,
-}: {
-  schoolDiff: number | null;
-  gap2024: number | null;
-  gap2025: number | null;
-}): Position {
-  if (!Number.isFinite(gap2025 as number)) {
-    return { label: "Sem referência no recorte", key: "SEM_REFERENCIA", tone: "neutral" };
-  }
-
-  // Posição vs. recorte é conhecida, mas não há par 2024/2025 da escola (ex.: série nova em 2025) —
-  // não dá para falar em "evolução" nem "recuperação" sem dado do ano anterior (Regra 4: separar
-  // desempenho atual de evolução).
-  if (!Number.isFinite(schoolDiff as number)) {
-    return {
-      label: (gap2025 as number) > 0 ? "Acima do recorte, sem comparação anual" : "Abaixo do recorte, sem comparação anual",
-      key: "SEM_EVOLUCAO",
-      tone: "neutral",
-    };
-  }
-
-  const gapChange = Number.isFinite(gap2024 as number) ? (gap2025 as number) - (gap2024 as number) : null;
-  const aboveState = (gap2025 as number) > 0;
-  const grew = (schoolDiff as number) > VARIATION_THRESHOLD;
-  const fell = (schoolDiff as number) < -VARIATION_THRESHOLD;
-  const gapNarrowed = Number.isFinite(gapChange as number) && (gapChange as number) > VARIATION_THRESHOLD;
-  const gapWidenedAgainstSchool = Number.isFinite(gapChange as number) && (gapChange as number) < -VARIATION_THRESHOLD;
-
-  if (aboveState) {
-    return fell || gapWidenedAgainstSchool
-      ? { label: "Atenção", key: "ATENCAO", tone: "attention" }
-      : { label: "Destaque", key: "DESTAQUE", tone: "positive" };
-  }
-
-  if (grew || gapNarrowed) return { label: "Em recuperação", key: "RECUPERACAO", tone: "info" };
-  if (fell || gapWidenedAgainstSchool) return { label: "Prioridade de análise", key: "PRIORIDADE", tone: "negative" };
-
-  // Abaixo do recorte, mas sem sinal claro de piora (nem crescimento nem gap widening) — tratado com
-  // cautela como "Em recuperação" em vez de "Prioridade", para não superestimar um sinal que não existe.
-  return { label: "Em recuperação", key: "RECUPERACAO", tone: "info" };
-}
-
-// One row per componente+série for the selected school: school values, state benchmark values,
-// gap in each year, gap change, and the position classification above.
+// One row per componente+série for the selected school: school values, recorte average values, the
+// difference to that average in each year and how that difference changed.
 export function buildSchoolStateComparison(schoolExecutiveRows: ExecutiveRow[], stateBenchmark: StateBenchmark): SchoolStateRow[] {
   return schoolExecutiveRows.map((row) => {
     const state = stateBenchmark.get(`${row.serieAno}|${row.componente}`);
@@ -447,113 +390,70 @@ export function buildSchoolStateComparison(schoolExecutiveRows: ExecutiveRow[], 
         : null;
     const gapChange = Number.isFinite(gap2024 as number) && Number.isFinite(gap2025 as number) ? (gap2025 as number) - (gap2024 as number) : null;
 
-    const position = classifySchoolPosition({ schoolDiff: row.diff, gap2024, gap2025 });
-
     return {
       ...row,
       state2024: state?.prof2024 ?? null,
       state2025: state?.prof2025 ?? null,
+      stateCount2024: state?.schoolCount2024 ?? 0,
+      stateCount2025: state?.schoolCount2025 ?? 0,
       stateDiff,
       gap2024,
       gap2025,
       gapChange,
       hasStateReference,
-      position,
     };
   });
 }
 
 type StateBenchmarkEntryLike = { prof2024: number | null; prof2025: number | null };
 
-// Prose builder for the Diagnóstico narrative. Deliberately NOT reused for the Priorities table's
-// "Evidência" column (see summarizeEvidence below) — reusing the same sentence in both places made
-// every row read identically twice, once as a bullet and once as a table row. Never states a
-// cause — only describes what the numbers show.
-function describeSchoolResult(row: SchoolStateRow): string {
-  const componente = toTitleCase(row.componente);
-  const direction = (row.diff as number) >= 0 ? "avanço" : "queda";
-  const base = `${componente} no ${row.serieAno} passou de ${formatNumber(row.prof2024)} para ${formatNumber(row.prof2025)} pontos, ${direction} de ${formatNumber(Math.abs(row.diff as number))} pontos.`;
-
-  if (!row.hasStateReference) return base;
-
-  if ((row.gap2024 as number) < 0 && (row.gap2025 as number) >= 0) {
-    return `${base} A escola passou de ${formatNumber(Math.abs(row.gap2024 as number))} pontos abaixo da ${BENCHMARK_LABEL_LONG} em 2024 para ${formatNumber(row.gap2025)} pontos acima em 2025.`;
-  }
-
-  if ((row.gap2025 as number) < 0 && Number.isFinite(row.gapChange as number) && (row.gapChange as number) > VARIATION_THRESHOLD) {
-    return `${base} A escola reduziu a distância para a ${BENCHMARK_LABEL_LONG} em ${formatNumber(row.gapChange)} pontos, mas o resultado permanece ${formatNumber(Math.abs(row.gap2025 as number))} pontos abaixo da ${BENCHMARK_LABEL_LONG}.`;
-  }
-
-  if ((row.gap2025 as number) < 0) {
-    return `${base} O resultado permanece ${formatNumber(Math.abs(row.gap2025 as number))} pontos abaixo da ${BENCHMARK_LABEL_LONG}.`;
-  }
-
-  if (Number.isFinite(row.stateDiff as number) && (row.diff as number) > (row.stateDiff as number)) {
-    return `${base} A evolução da escola foi superior à observada no recorte.`;
-  }
-
-  return base;
+// Uma linha da tabela detalhada só é comparada com a média do mesmo período: a do turno escolhido no
+// filtro ou, sem filtro, a geral (apenas para as linhas GERAL). Um turno contra a média geral
+// compararia grupos diferentes, e a fonte não sustenta essa comparação.
+export function detailReference(row: DetailedRow, benchmark: StateBenchmark, filterPeriod: string) {
+  if (row.periodo !== (filterPeriod || "GERAL")) return { samePeriod: false, reference: null, gap: null, schoolCount: 0 };
+  const entry = benchmark.get(`${row.serieAno}|${row.componente}`);
+  const reference = entry?.prof2025 ?? null;
+  const gap = reference !== null && Number.isFinite(row.prof2025 as number) ? (row.prof2025 as number) - reference : null;
+  return { samePeriod: true, reference, gap, schoolCount: entry?.schoolCount2025 ?? 0 };
 }
 
-// "Diagnóstico dos resultados": two prose buckets. Rows without a state reference are still
-// classified by their own evolution sign so they aren't silently dropped from the diagnosis.
-export function buildDiagnosis(schoolStateRows: SchoolStateRow[]): DiagnosisResult {
-  const destaques: string[] = [];
-  const pontosDeAtencao: string[] = [];
+// Plain-language reading of one school's rows, one block per componente+série, in a fixed
+// alphabetical order (never ordered by value). It only restates numbers already on screen: the two
+// published averages, the arithmetic difference between them and the difference to the average of
+// the schools in the current recorte. It never classifies, never states a cause and never says that
+// a result got better or worse — see tests/saresp-apresentacao.test.mjs.
+export function describeSchoolResults(rows: SchoolStateRow[], period = ""): SchoolResultText[] {
+  const reference = benchmarkLabels(period).long;
+  return [...rows]
+    .sort((a, b) => a.componente.localeCompare(b.componente, "pt-BR") || a.serieAno.localeCompare(b.serieAno, "pt-BR", { numeric: true }))
+    .map((row) => {
+      const has2024 = Number.isFinite(row.prof2024 as number);
+      const has2025 = Number.isFinite(row.prof2025 as number);
+      const values = [has2024 ? `2024: ${formatNumber(row.prof2024)} pontos` : "", has2025 ? `2025: ${formatNumber(row.prof2025)} pontos` : ""]
+        .filter(Boolean)
+        .join("; ");
 
-  schoolStateRows.forEach((row) => {
-    if (!Number.isFinite(row.diff as number)) return;
+      const betweenEditions =
+        has2024 && has2025
+          ? `Diferença entre as edições: ${formatSigned(row.diff)} pontos.`
+          : `Não há resultado de ${has2024 ? "2025" : "2024"} nesta seleção, por isso não há diferença entre as edições.`;
 
-    const sentence = describeSchoolResult(row);
-    const key: PositionKey = row.hasStateReference ? row.position.key : row.tone === "negative" ? "ATENCAO" : "DESTAQUE";
+      const compared = ([2024, 2025] as const)
+        .map((year) => ({ year, gap: row[`gap${year}`], count: row[`stateCount${year}`] }))
+        .filter((item) => Number.isFinite(item.gap as number));
+      const gaps = compared.map((item) => `${formatSigned(item.gap)} pontos em ${item.year} (${schoolsWithData(item.count)})`);
+      const notice = compared.map((item) => reducedBaseNotice(period, row.serieAno, item.year, item.count)).find(Boolean);
+      const toRecorte = gaps.length
+        ? `Diferença para a ${reference}: ${gaps.join(" e ")}.${notice ? ` ${notice}` : ""}`
+        : `Não há ${reference} para esta série e componente.`;
 
-    if (key === "DESTAQUE" || key === "RECUPERACAO") {
-      destaques.push(sentence);
-    } else if (key === "ATENCAO") {
-      pontosDeAtencao.push(`${sentence} Este resultado merece investigação.`);
-    } else {
-      pontosDeAtencao.push(sentence);
-    }
-  });
-
-  return { destaques, pontosDeAtencao };
-}
-
-// Compact fact for the Priorities table — a scannable number, not a repeat of the Diagnóstico
-// sentence. The table's job is to index/sort by priority; the prose above already explains why.
-function summarizeEvidence(row: SchoolStateRow): string {
-  const parts = [`Variação: ${formatSigned(row.diff)} pts`];
-  if (Number.isFinite(row.gap2025 as number)) {
-    parts.push(`Gap para o recorte: ${formatSigned(row.gap2025)} pts`);
-  }
-  return parts.join(" · ");
-}
-
-const PRIORITY_LABEL: Record<PositionKey, PriorityLabel | undefined> = {
-  PRIORIDADE: "ALTA",
-  ATENCAO: "ATENÇÃO",
-  RECUPERACAO: "MONITORAR",
-  DESTAQUE: "DESTAQUE",
-  SEM_REFERENCIA: undefined,
-  SEM_EVOLUCAO: undefined,
-};
-const PRIORITY_ORDER: Record<PriorityLabel, number> = { ALTA: 0, "ATENÇÃO": 1, MONITORAR: 2, DESTAQUE: 3 };
-
-// "Prioridades para análise" table. Only rows with a state reference are shown — nothing is
-// fabricated when the benchmark for that recorte doesn't exist.
-export function buildPriorities(schoolStateRows: SchoolStateRow[]): PriorityRow[] {
-  return schoolStateRows
-    .filter((row) => row.hasStateReference && Number.isFinite(row.diff as number))
-    .map((row) => ({
-      key: row.position.key,
-      priority: PRIORITY_LABEL[row.position.key] as PriorityLabel,
-      serieAno: row.serieAno,
-      componente: row.componente,
-      situacao: row.position.label,
-      evidencia: summarizeEvidence(row),
-      tone: row.position.tone,
-    }))
-    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+      return {
+        key: `${row.codesc}-${row.serieAno}-${row.componente}`,
+        title: `${toTitleCase(row.componente)} — ${row.serieAno}`,
+        text: `${values}. ${betweenEditions} ${toRecorte}`,
+      };
+    });
 }
 
 // Prefix for the downloaded CSV file (NOT part of toCsv's own output — see exportCsv in
@@ -564,30 +464,52 @@ export function buildPriorities(schoolStateRows: SchoolStateRow[]): PriorityRow[
 // as a literal character in source trips ESLint's no-irregular-whitespace rule.
 export const CSV_BOM = String.fromCharCode(0xfeff);
 
+// Casas decimais do CSV: as mesmas da tela. A fonte publica a proficiência com no máximo uma casa,
+// e a diferença entre dois desses valores também cabe em uma casa (o excesso é resíduo binário). O
+// percentual é calculado pelo Tempo Docente, não é publicado pela fonte, e segue a mesma convenção,
+// com a metade arredondada para longe do zero (ver roundHalfAway e a seção do SARESP no README). Vírgula
+// decimal, sem separador de milhar, como planilhas em português do Brasil esperam num arquivo ";".
+export const CSV_DECIMALS = 1;
+
+export function formatCsvNumber(value: number | null | undefined): string {
+  return Number.isFinite(value as number) ? formatDecimal(value as number, CSV_DECIMALS, false) : "";
+}
+
+// Planilhas leem como fórmula um texto iniciado por =, +, -, @, tabulação ou quebra de linha
+// (inclusive as formas de largura total). O apóstrofo à frente faz o conteúdo ser tratado como texto.
+// Vale só para campos de texto: um número negativo formatado acima continua sendo número.
+export function neutralizeCsvText(value: string): string {
+  return /^[=+\-@\t\r\n＝＋－＠]/.test(value) ? `'${value}` : value;
+}
+
+// As colunas derivadas, que a fonte não publica, dizem no cabeçalho quem as calculou.
+export const PERCENT_HEADER = "Variação calculada pelo Tempo Docente (%)";
+// A diferença em pontos usa o mesmo cabeçalho no CSV e na tabela detalhada.
+export const DIFFERENCE_HEADER = "Diferença calculada pelo Tempo Docente (pontos)";
+
 // CSV export for the "Exportar CSV" button — operates on the detailed (período-inclusive) rows.
 // Codigo (codesc) and Regiao (codrmet) are included so two schools sharing a nomesc — confirmed
 // in the real dataset, see lib/saresp/analysis.ts formatSchoolLabel — stay distinguishable in the
 // exported file, not just in the app's own UI.
 export function toCsv(rows: DetailedRow[]): string {
-  const headers = ["Escola", "Codigo", "Regiao", "Serie/Ano", "Componente", "Periodo", "Rede", "Prof 2024", "Prof 2025", "Diferenca", "Variacao %", "Status"];
-  const escape = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const headers = ["Escola", "Codigo", "Regiao", "Serie/Ano", "Componente", "Periodo", "Rede", "Prof 2024", "Prof 2025", DIFFERENCE_HEADER, PERCENT_HEADER];
+  const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  const text = (value: string) => quote(neutralizeCsvText(value ?? ""));
+  const number = (value: number | null) => quote(formatCsvNumber(value));
   const body = rows.map((row) =>
     [
-      row.nomesc,
-      row.codesc,
-      row.codrmet,
-      row.serieAno,
-      row.componente,
-      row.periodo,
-      row.rede,
-      row.prof2024 ?? "",
-      row.prof2025 ?? "",
-      row.diff ?? "",
-      row.percent ?? "",
-      row.statusLabel,
-    ]
-      .map(escape)
-      .join(";")
+      text(row.nomesc),
+      text(row.codesc),
+      text(row.codrmet),
+      text(row.serieAno),
+      text(row.componente),
+      text(row.periodo),
+      text(row.rede),
+      number(row.prof2024),
+      number(row.prof2025),
+      number(row.diff),
+      number(row.percent),
+    ].join(";")
   );
 
   return [headers.join(";"), ...body].join("\n");

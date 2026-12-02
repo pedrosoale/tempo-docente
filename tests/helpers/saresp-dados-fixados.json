@@ -1,0 +1,13 @@
+{
+  "descricao": "Impressão digital dos dados publicados do SARESP. Atualizar só quando a base for regenerada de propósito, depois de conferir a fonte oficial.",
+  "arquivos": {
+    "executive-manha.json": "8a6a92e30847daba536634ad93f2e9339291b43218e655bf6cbf34376e99314e",
+    "executive-noite.json": "4d50c16a8958098b75533886f3451c7b5074a6842f237b3ba3a5867a2dc27609",
+    "executive-tarde.json": "6365482a33fb1b5dc8823f829e41fdb8d3660499f0aec426c563cdeb934f61bb",
+    "executive.json": "3a504a5af9a1949ea16546916ec1fc70f976d99baa1b6975b95edcb8e66c0fc8",
+    "schools-aliases.json": "419beca8e0b8c628c510b55fdae65c94f7251ffcb5b78740bf22d90ba5f786a9",
+    "schools-index.json": "96d12c68072798fb7cfc459eee1d2dd57bcb14f48cc015a326b671cec37270a5"
+  },
+  "escolas": 9760,
+  "particoes": "df448b711ebde1cd7fe0227c3b7dd145c957edef088bad01b95f252c713cccc7"
+}

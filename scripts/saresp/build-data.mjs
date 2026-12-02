@@ -164,10 +164,10 @@ async function writeSchoolAliases(allRows) {
   return { file: "schools-aliases.json", schools: Object.keys(aliases).length, bytes };
 }
 
-// Strips the derived fields (diff/percent/tone/statusLabel) that makeExecutiveComparison already
+// Strips the derived fields (diff/percent) that makeExecutiveComparison already
 // computed via withVariation — the client recomputes them from prof2024/prof2025 alone after
 // fetching (see withVariation, exported from lib/saresp/analysis.ts for exactly this), so shipping
-// them here would just repeat several MB of text that's fully determined by two numbers.
+// them here would just repeat data that's fully determined by two numbers.
 function toExecutiveSeed(executiveRows) {
   return executiveRows.map(({ codesc, codrmet, nomesc, serieAno, componente, rede, prof2024, prof2025 }) => ({
     codesc,
