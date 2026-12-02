@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -101,6 +102,24 @@ test("a política do robots.txt não mudou: tudo permitido, sem bloqueios, com o
   assert.equal([...texto.matchAll(/^Sitemap: (\S+)$/gm)].map((m) => m[1]).join(), "https://tempodocente.com.br/sitemap.xml");
   const linhas = texto.trimEnd().split("\n");
   assert.equal(linhas.length, 4, "apenas as quatro linhas anteriores (regra, permissão, linha em branco e sitemap)");
+});
+
+// M70: com core.autocrlf=true (padrão do Git no Windows) um checkout gravaria public/robots.txt com CRLF
+// (77 bytes) e o teste de bytes acima falharia. A regra abaixo fixa LF só para esse arquivo.
+test(".gitattributes fixa LF para public/robots.txt com uma única regra, sem tocar nas demais", () => {
+  const linhas = readFileSync(caminho(".gitattributes"), "utf8").split(/\r?\n/);
+  const regras = linhas.filter((linha) => !linha.trimStart().startsWith("#") && linha.includes("robots"));
+  assert.deepEqual(regras, ["public/robots.txt text eol=lf"], "esperava exatamente uma regra, para o caminho exato");
+  // nenhuma regra ampla que renormalize outros arquivos de texto ou os dados
+  const amplas = linhas.filter((linha) => /^\s*(\*|\*\.txt|public\/\*|public\/\*\*)\s/.test(linha));
+  assert.deepEqual(amplas, [], "não deve haver regra global nem para todos os .txt ou toda a pasta public/");
+});
+
+test("o atributo é aplicado ao arquivo: text definido e eol=lf, independentemente do core.autocrlf da máquina", () => {
+  // git check-attr só lê os atributos; não depende de core.autocrlf nem altera o repositório
+  const saida = execFileSync("git", ["check-attr", "text", "eol", "--", "public/robots.txt"], { cwd: fileURLToPath(RAIZ), encoding: "utf8" });
+  assert.match(saida, /public\/robots\.txt: text: set/);
+  assert.match(saida, /public\/robots\.txt: eol: lf/);
 });
 
 test("o build serve robots.txt como ativo e o Worker não tem mais a rota dinâmica", () => {

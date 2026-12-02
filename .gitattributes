@@ -10,3 +10,6 @@ data/saeb-matriz-bncc/matriz-linguagens-matematica-bncc.json text eol=lf
 # Deterministic BNCC Computação (Complemento à BNCC) source and generated catalogs — byte-for-byte checks require LF
 data/bncc/source/official-mec-bncc-computacao-*.json text eol=lf
 data/bncc/computacao-*.json text eol=lf
+
+# Static robots file served byte-for-byte from public/ (the 73-byte origin file; checks require LF)
+public/robots.txt text eol=lf
