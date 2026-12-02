@@ -128,14 +128,32 @@ const norm = (valor: string) => normalizeSearchText(valor);
 // Listagens
 // --------------------------------------------------------------------------------------------------
 
+// Os catálogos são módulos estáticos e imutáveis. A concatenação dos quatro e o filtro das habilidades eram refeitos a cada
+// chamada — e a busca chamava `listarHabilidades()` e `buscarPorCodigo()` dentro de laços sobre as 141 habilidades (varredura
+// quadrática). As listas e os índices abaixo são montados uma vez por instância, sob demanda, e compartilhados; as funções
+// públicas continuam devolvendo um array NOVO a cada chamada, com os mesmos registros e na mesma ordem de antes.
+let todosRegistros: RegistroComputacao[] | undefined;
+let habilidadesCompartilhadas: HabilidadeComputacao[] | undefined;
+let habilidadePorCodigo: Map<string, HabilidadeComputacao> | undefined;
+const codigoImpressoPorCodigo = new Map<string, string>();
+
+function registrosCompartilhados(): RegistroComputacao[] {
+  return (todosRegistros ??= ESCOPOS_COMPUTACAO.flatMap((e) => CATALOGOS[e].registros));
+}
+
+/** Lista compartilhada (não modificar). Só para uso interno do módulo e da camada de consulta, que apenas leem. */
+export function habilidadesSomenteLeitura(): readonly HabilidadeComputacao[] {
+  return (habilidadesCompartilhadas ??= registrosCompartilhados().filter(ehHabilidade));
+}
+
 /** Todos os registros dos quatro catálogos (habilidades, objetivos, competências e premissas), na ordem dos arquivos. */
 export function listarTodosRegistros(): RegistroComputacao[] {
-  return ESCOPOS_COMPUTACAO.flatMap((e) => CATALOGOS[e].registros);
+  return [...registrosCompartilhados()];
 }
 
 /** Habilidades do Fundamental e do Médio + objetivos de aprendizagem da Educação Infantil (141 registros). */
 export function listarHabilidades(): HabilidadeComputacao[] {
-  return listarTodosRegistros().filter(ehHabilidade);
+  return [...habilidadesSomenteLeitura()];
 }
 
 /** Competências específicas. As 7 do Ensino Fundamental aparecem nos dois arquivos do EF; esta função as devolve uma única vez. */
@@ -202,7 +220,12 @@ export function filtrarPorCompetenciaEspecifica(numero: number): HabilidadeCompu
 /** Busca por CÓDIGO OFICIAL exato ("EF01CO01"; maiúsculas/minúsculas e espaços nas bordas são ignorados). Nunca aceita id_interno. */
 export function buscarPorCodigo(codigo: string): HabilidadeComputacao | undefined {
   const alvo = codigo.trim().toUpperCase();
-  return listarHabilidades().find((h) => h.codigo === alvo);
+  if (!habilidadePorCodigo) {
+    habilidadePorCodigo = new Map();
+    // Primeira ocorrência vence, como no `find` anterior.
+    for (const h of habilidadesSomenteLeitura()) if (!habilidadePorCodigo.has(h.codigo)) habilidadePorCodigo.set(h.codigo, h);
+  }
+  return habilidadePorCodigo.get(alvo);
 }
 
 /** Busca por identificador INTERNO ("computacao.ef01co01"). Não é um código oficial. */
@@ -261,9 +284,17 @@ export function obterRelacoesTransversais(codigo: string): RelacaoTransversal[] 
 export function codigoImpressoNaFonte(codigo: string): string | null {
   const h = buscarPorCodigo(codigo);
   if (!h) return null;
+  // Memória só para códigos que existem no catálogo (limitada a 141 entradas, nunca cresce com texto arbitrário).
+  const guardado = codigoImpressoPorCodigo.get(h.codigo);
+  if (guardado !== undefined) return guardado;
+  let impresso = h.codigo;
   for (const e of ESCOPOS_COMPUTACAO) {
     const c = CATALOGOS[e].metadata.correcoes_tipograficas.find((x) => x.registros.includes(h.codigo) && x.id === "C1");
-    if (c) return c.impresso_na_fonte;
+    if (c) {
+      impresso = c.impresso_na_fonte;
+      break;
+    }
   }
-  return h.codigo;
+  codigoImpressoPorCodigo.set(h.codigo, impresso);
+  return impresso;
 }
