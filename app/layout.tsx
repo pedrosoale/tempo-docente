@@ -14,6 +14,10 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tempodocente.com.br"),
+  // Ícone do site como arquivo estático (public/icon.png), servido pelos ativos da
+  // plataforma sem executar o Worker. Antes era app/icon.png, que o build embutia
+  // como base64 no código do Worker e decodificava a cada requisição.
+  icons: { icon: [{ url: "/icon.png", type: "image/png", sizes: "512x512" }] },
   title: "BNCC, SAEB e SARESP | Tempo Docente",
   description: "Consulte habilidades da BNCC, matrizes de referência e resultados do SAEB e do SARESP por escola, com fontes oficiais e acesso gratuito.",
   openGraph: {
