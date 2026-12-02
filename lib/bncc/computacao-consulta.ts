@@ -11,6 +11,7 @@
 import {
   ESCOPOS_COMPUTACAO,
   codigoImpressoNaFonte,
+  habilidadesSomenteLeitura,
   listarCompetenciasEspecificas,
   listarHabilidades,
   listarPremissas,
@@ -399,14 +400,51 @@ function termos(texto: string): string[] {
   return normalizeSearchText(texto).split(" ").filter(Boolean);
 }
 
+// Texto normalizado de cada habilidade (parte principal, parte de apoio e as duas juntas). Os registros são imutáveis: o texto é
+// calculado na primeira busca que o alcança e reaproveitado nas seguintes (chave: o próprio objeto; nada é gravado nele).
+interface TextoDeBusca {
+  principal: string;
+  apoio: string;
+  todos: string;
+}
+const textoDeBuscaPorHabilidade = new WeakMap<HabilidadeComputacao, TextoDeBusca>();
+
+function textoDeBusca(h: HabilidadeComputacao): TextoDeBusca {
+  let texto = textoDeBuscaPorHabilidade.get(h);
+  if (!texto) {
+    const principal = normalizeSearchText([h.codigo, h.texto, h.objeto_conhecimento, h.objeto_conhecimento_nivel_2].filter(Boolean).join(" "));
+    const apoio = normalizeSearchText([h.explicacao, ...h.exemplos].filter(Boolean).join(" "));
+    texto = { principal, apoio, todos: `${principal} ${apoio}` };
+    textoDeBuscaPorHabilidade.set(h, texto);
+  }
+  return texto;
+}
+
+// Habilidades cujo código IMPRESSO na fonte difere do oficial (hoje, só EF05CO11), indexadas pelo literal normalizado. Antes, cada
+// busca de um termo só percorria as 141 habilidades e, para cada uma, buscava de novo o código (varredura quadrática).
+let habilidadePorLiteralImpresso: Map<string, HabilidadeComputacao> | undefined;
+
+function habilidadeDoLiteral(termo: string): HabilidadeComputacao | undefined {
+  if (!habilidadePorLiteralImpresso) {
+    habilidadePorLiteralImpresso = new Map();
+    for (const h of habilidadesSomenteLeitura()) {
+      const impresso = codigoImpressoNaFonte(h.codigo);
+      if (impresso === null || impresso === h.codigo) continue;
+      const chave = normalizeSearchText(impresso);
+      if (!habilidadePorLiteralImpresso.has(chave)) habilidadePorLiteralImpresso.set(chave, h); // primeira vence, como no `find`
+    }
+  }
+  return habilidadePorLiteralImpresso.get(termo);
+}
+
 export function buscar(filtros: FiltrosComputacao): ItemPublicoComputacao[] {
   const t = termos(filtros.q);
   // Uma busca igual ao literal impresso de um código corrigido (ex.: "EF05CO011") leva ao registro
   // correspondente, sem tratar o literal como código válido nem como prefixo de outros.
-  const literal = t.length === 1 ? listarHabilidades().find((h) => normalizeSearchText(codigoImpressoNaFonte(h.codigo) ?? "") === t[0] && h.codigo !== codigoImpressoNaFonte(h.codigo)) : undefined;
+  const literal = t.length === 1 ? habilidadeDoLiteral(t[0]) : undefined;
 
   const saida: ItemPublicoComputacao[] = [];
-  for (const h of listarHabilidades()) {
+  for (const h of habilidadesSomenteLeitura()) {
     const escopo = escopoDe(h);
     if (filtros.etapa && filtros.etapa !== ETAPA_TODAS && escopo !== filtros.etapa) continue;
     if (filtros.ano) {
@@ -421,9 +459,7 @@ export function buscar(filtros: FiltrosComputacao): ItemPublicoComputacao[] {
       if (literal) {
         if (h.codigo !== literal.codigo) continue;
       } else {
-        const principal = normalizeSearchText([h.codigo, h.texto, h.objeto_conhecimento, h.objeto_conhecimento_nivel_2].filter(Boolean).join(" "));
-        const apoio = normalizeSearchText([h.explicacao, ...h.exemplos].filter(Boolean).join(" "));
-        const todos = `${principal} ${apoio}`;
+        const { principal, todos } = textoDeBusca(h);
         if (!t.every((x) => todos.includes(x))) continue;
         soEmApoio = !t.every((x) => principal.includes(x));
       }
