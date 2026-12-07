@@ -12,6 +12,7 @@ import {
   normalizeSearch,
   restrictToYear,
   SCHOOL_MATCH_LIMIT,
+  selectPeriodBenchmarks,
   toCsv,
   withSearchKey,
   withVariation,
@@ -19,10 +20,12 @@ import {
 import { benchmarkLabels, BENCHMARK_METHODOLOGY, SARESP_SOURCE } from "@/lib/saresp/labels";
 import { buildReportHtml, buildReportText } from "@/lib/saresp/report";
 import type {
+  DetailReferences,
   ExecutiveRow,
   ExecutiveRowSeed,
   FilterOptions,
   FilterState,
+  PeriodBenchmarkRow,
   RawRow,
   SchoolAliasesMap,
   SchoolDetailRow,
@@ -111,6 +114,13 @@ export default function SarespReport() {
   // filter is actually selected — see PERIODO_VARIANT_FILES above.
   const [periodoVariants, setPeriodoVariants] = useState<Partial<Record<string, ExecutiveRow[]>>>({});
   const requestedPeriodoVariants = useRef(new Set<string>());
+  const [failedPeriodoVariants, setFailedPeriodoVariants] = useState<ReadonlySet<string>>(new Set());
+
+  // --- On-demand: one average per período (a few KB), used by the detailed table when no período is
+  // selected, so each row is compared with its own período without downloading the variant files.
+  const [periodBenchmarks, setPeriodBenchmarks] = useState<PeriodBenchmarkRow[] | null>(null);
+  const [periodBenchmarksFailed, setPeriodBenchmarksFailed] = useState(false);
+  const requestedPeriodBenchmarks = useRef(false);
 
   useEffect(() => {
     async function loadBaseline() {
@@ -144,20 +154,23 @@ export default function SarespReport() {
   const [exactSchool, setExactSchool] = useState<SearchableIdentity | null>(null);
 
   useEffect(() => {
-    const filename = PERIODO_VARIANT_FILES[filters.period];
-    if (!filename || requestedPeriodoVariants.current.has(filters.period)) return;
-    requestedPeriodoVariants.current.add(filters.period);
+    const period = filters.period;
+    const filename = PERIODO_VARIANT_FILES[period];
+    if (!filename || requestedPeriodoVariants.current.has(period)) return;
+    requestedPeriodoVariants.current.add(period);
 
     loadJson<ExecutiveRowSeed[]>(`/data/saresp/${filename}`)
       .then((seed) => {
-        setPeriodoVariants((current) => ({ ...current, [filters.period]: seed.map((row) => withVariation(row)) }));
+        setPeriodoVariants((current) => ({ ...current, [period]: seed.map((row) => withVariation(row)) }));
+        setFailedPeriodoVariants((current) => new Set([...current].filter((item) => item !== period)));
       })
       .catch(() => {
         // A missing/failed variant degrades to an empty state-wide view for that período (see
         // activeExecutive below) rather than breaking the whole page — the single-school detailed
         // table still works fine, since it reads période granularity from the raw partition, not
-        // from this precomputed layer.
-        requestedPeriodoVariants.current.delete(filters.period);
+        // from this precomputed layer, and says the reference could not be loaded.
+        requestedPeriodoVariants.current.delete(period);
+        setFailedPeriodoVariants((current) => new Set([...current, period]));
       });
   }, [filters.period]);
 
@@ -273,6 +286,33 @@ export default function SarespReport() {
 
   const detailReady = matchedCodes.length > 0 && matchedCodes.every((codesc) => schoolDetails.has(codesc));
 
+  const needsPeriodBenchmarks = showsDetailedView && !filters.period;
+  useEffect(() => {
+    if (!needsPeriodBenchmarks || requestedPeriodBenchmarks.current) return;
+    requestedPeriodBenchmarks.current = true;
+
+    loadJson<PeriodBenchmarkRow[]>("/data/saresp/period-benchmarks.json")
+      .then((rows) => {
+        setPeriodBenchmarks(rows);
+        setPeriodBenchmarksFailed(false);
+      })
+      .catch(() => {
+        requestedPeriodBenchmarks.current = false;
+        setPeriodBenchmarksFailed(true);
+      });
+  }, [needsPeriodBenchmarks]);
+
+  // The references of the detailed table, CSV and printable report: the selected período's average
+  // (the same one the rest of the page shows) or, with no período selected, each período's own.
+  const references = useMemo((): DetailReferences => {
+    if (filters.period) {
+      if (!activeExecutive) return { status: failedPeriodoVariants.has(filters.period) ? "error" : "loading", byPeriod: new Map() };
+      return { status: "ready", byPeriod: new Map([[filters.period, stateBenchmark]]) };
+    }
+    if (!periodBenchmarks) return { status: periodBenchmarksFailed ? "error" : "loading", byPeriod: new Map() };
+    return { status: "ready", byPeriod: selectPeriodBenchmarks(periodBenchmarks, filters.network) };
+  }, [filters.period, filters.network, activeExecutive, failedPeriodoVariants, stateBenchmark, periodBenchmarks, periodBenchmarksFailed]);
+
   // Detailed (período-inclusive) layer — feeds only ComparisonTable and CSV export. Re-applies
   // every filter (raw partitions retain full período/ano granularity the executive layer doesn't).
   const comparison = useMemo(() => {
@@ -308,7 +348,7 @@ export default function SarespReport() {
   }
 
   function exportCsv() {
-    downloadFile("comparativo-saresp-filtrado.csv", `${CSV_BOM}${toCsv(comparison)}`, "text/csv;charset=utf-8");
+    downloadFile("comparativo-saresp-filtrado.csv", `${CSV_BOM}${toCsv(comparison, references, filters.year)}`, "text/csv;charset=utf-8");
   }
 
   function printReport() {
@@ -318,6 +358,8 @@ export default function SarespReport() {
       filters,
       schoolRows: schoolStateRows,
       matchedRows: schoolExecutiveRows,
+      detailRows: comparison,
+      references,
     });
 
     const win = window.open("", "_blank");
@@ -467,8 +509,9 @@ export default function SarespReport() {
             ) : detailReady ? (
               <ComparisonTable
                 rows={comparison}
-                stateBenchmark={stateBenchmark}
+                references={references}
                 period={filters.period}
+                year={filters.year}
                 showNote={!isSingleSchool}
                 onExport={exportCsv}
                 onPrint={printReport}

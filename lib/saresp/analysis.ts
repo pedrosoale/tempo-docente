@@ -2,12 +2,16 @@
 // import graph also resolves under Node's native ESM loader with `--experimental-strip-types` —
 // that's what lets tests/saresp-analysis.test.mjs import this file directly, with no bundler step,
 // consistent with how the rest of the test suite runs (see README "Pipeline de dados do SARESP").
-import { benchmarkLabels, reducedBaseNotice, schoolsWithData } from "./labels.ts";
+import { benchmarkLabels, REFERENCE_MESSAGES, reducedBaseNotice, schoolsWithData } from "./labels.ts";
 import type {
   Componente,
   DetailedRow,
+  DetailReference,
+  DetailReferences,
   ExecutiveRow,
+  ExecutiveRowSeed,
   GroupAverageRow,
+  PeriodBenchmarkRow,
   RawRow,
   SchoolAliasesMap,
   SchoolIdentity,
@@ -407,15 +411,48 @@ export function buildSchoolStateComparison(schoolExecutiveRows: ExecutiveRow[], 
 
 type StateBenchmarkEntryLike = { prof2024: number | null; prof2025: number | null };
 
-// Uma linha da tabela detalhada só é comparada com a média do mesmo período: a do turno escolhido no
-// filtro ou, sem filtro, a geral (apenas para as linhas GERAL). Um turno contra a média geral
-// compararia grupos diferentes, e a fonte não sustenta essa comparação.
-export function detailReference(row: DetailedRow, benchmark: StateBenchmark, filterPeriod: string) {
-  if (row.periodo !== (filterPeriod || "GERAL")) return { samePeriod: false, reference: null, gap: null, schoolCount: 0 };
-  const entry = benchmark.get(`${row.serieAno}|${row.componente}`);
-  const reference = entry?.prof2025 ?? null;
-  const gap = reference !== null && Number.isFinite(row.prof2025 as number) ? (row.prof2025 as number) - reference : null;
-  return { samePeriod: true, reference, gap, schoolCount: entry?.schoolCount2025 ?? 0 };
+// Uma média por período × rede × série × componente, pela mesma conta das telas de um período só
+// (buildStateBenchmark sobre as linhas executivas daquele período, já filtradas pela rede). A ordem
+// das linhas de entrada é preservada, então o número é idêntico ao calculado no navegador. rede "" é o
+// recorte sem filtro de rede. Gera public/data/saresp/period-benchmarks.json.
+export function buildPeriodBenchmarks(executiveByPeriod: Record<string, ExecutiveRowSeed[]>): PeriodBenchmarkRow[] {
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return Object.keys(executiveByPeriod)
+    .sort(compare)
+    .flatMap((periodo) => {
+      const rows = executiveByPeriod[periodo].map((row) => withVariation(row));
+      const redes = ["", ...[...new Set(rows.map((row) => row.rede))].sort(compare)];
+      return redes.flatMap((rede) =>
+        [...buildStateBenchmark(rede ? rows.filter((row) => row.rede === rede) : rows).entries()]
+          .sort(([a], [b]) => compare(a, b))
+          .map(([, entry]) => ({ periodo, rede, ...entry }))
+      );
+    });
+}
+
+// As médias de um recorte de rede, separadas por período.
+export function selectPeriodBenchmarks(rows: PeriodBenchmarkRow[], network: string): Map<string, StateBenchmark> {
+  const byPeriod = new Map<string, StateBenchmark>();
+  rows.forEach(({ periodo, rede, ...entry }) => {
+    if (rede !== network) return;
+    const benchmark: StateBenchmark = byPeriod.get(periodo) ?? new Map();
+    benchmark.set(`${entry.serieAno}|${entry.componente}`, entry);
+    byPeriod.set(periodo, benchmark);
+  });
+  return byPeriod;
+}
+
+// Cada linha da tabela detalhada é comparada com a média do próprio período (Manhã com Manhã, Tarde
+// com Tarde), na mesma série, componente e rede — nunca com a de outro período. Sem referência, o
+// status diz o motivo. Com o filtro Ano em 2024 não há o que comparar: a comparação é de 2025.
+export function detailReference(row: DetailedRow, references: DetailReferences, year = ""): DetailReference {
+  const empty = { periodo: row.periodo, reference: null, gap: null, schoolCount: 0 };
+  if (year === "2024") return { status: "year", ...empty };
+  if (references.status !== "ready") return { status: references.status, ...empty };
+  const entry = references.byPeriod.get(row.periodo)?.get(`${row.serieAno}|${row.componente}`);
+  if (!entry || entry.prof2025 === null) return { status: "none", ...empty };
+  const gap = Number.isFinite(row.prof2025 as number) ? (row.prof2025 as number) - entry.prof2025 : null;
+  return { status: "ok", periodo: row.periodo, reference: entry.prof2025, gap, schoolCount: entry.schoolCount2025 };
 }
 
 // Plain-language reading of one school's rows, one block per componente+série, in a fixed
@@ -486,18 +523,32 @@ export function neutralizeCsvText(value: string): string {
 export const PERCENT_HEADER = "Variação calculada pelo Tempo Docente (%)";
 // A diferença em pontos usa o mesmo cabeçalho no CSV e na tabela detalhada.
 export const DIFFERENCE_HEADER = "Diferença calculada pelo Tempo Docente (pontos)";
+export const REFERENCE_HEADERS = [
+  "Média do mesmo período no recorte 2025 calculada pelo Tempo Docente (não é a média oficial da SEDUC-SP)",
+  "Período da referência",
+  "Escolas com dados na referência 2025",
+  "Diferença escola − referência 2025 calculada pelo Tempo Docente (pontos)",
+  "Observação sobre a referência",
+] as const;
+
+// Texto da coluna "Observação sobre a referência".
+export function referenceSituation({ status, gap }: DetailReference): string {
+  if (status !== "ok") return status === "loading" ? "Referência ainda não carregada" : REFERENCE_MESSAGES[status];
+  return gap === null ? "Média calculada, escola sem resultado em 2025" : "Média calculada";
+}
 
 // CSV export for the "Exportar CSV" button — operates on the detailed (período-inclusive) rows.
 // Codigo (codesc) and Regiao (codrmet) are included so two schools sharing a nomesc — confirmed
 // in the real dataset, see lib/saresp/analysis.ts formatSchoolLabel — stay distinguishable in the
 // exported file, not just in the app's own UI.
-export function toCsv(rows: DetailedRow[]): string {
-  const headers = ["Escola", "Codigo", "Regiao", "Serie/Ano", "Componente", "Periodo", "Rede", "Prof 2024", "Prof 2025", DIFFERENCE_HEADER, PERCENT_HEADER];
+export function toCsv(rows: DetailedRow[], references: DetailReferences, year = ""): string {
+  const headers = ["Escola", "Codigo", "Regiao", "Serie/Ano", "Componente", "Periodo", "Rede", "Prof 2024", "Prof 2025", DIFFERENCE_HEADER, PERCENT_HEADER, ...REFERENCE_HEADERS];
   const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
   const text = (value: string) => quote(neutralizeCsvText(value ?? ""));
   const number = (value: number | null) => quote(formatCsvNumber(value));
-  const body = rows.map((row) =>
-    [
+  const body = rows.map((row) => {
+    const compared = detailReference(row, references, year);
+    return [
       text(row.nomesc),
       text(row.codesc),
       text(row.codrmet),
@@ -509,8 +560,13 @@ export function toCsv(rows: DetailedRow[]): string {
       number(row.prof2025),
       number(row.diff),
       number(row.percent),
-    ].join(";")
-  );
+      number(compared.reference),
+      text(compared.periodo),
+      quote(compared.status === "ok" ? String(compared.schoolCount) : ""),
+      number(compared.gap),
+      text(referenceSituation(compared)),
+    ].join(";");
+  });
 
   return [headers.join(";"), ...body].join("\n");
 }

@@ -18,12 +18,15 @@ import {
   makeExecutiveComparison,
   matchSchoolIndex,
   normalizeSearch,
+  REFERENCE_HEADERS,
   restrictToYear,
   toCsv,
   withSearchKey,
   withVariation,
 } from "../lib/saresp/analysis.ts";
 import { BENCHMARK_METHODOLOGY, reducedBaseNotice, REDUCED_BASE_NOTICE, schoolsWithData } from "../lib/saresp/labels.ts";
+
+const NO_REFERENCES = { status: "ready", byPeriod: new Map() };
 
 // Minimal RawRow factory — every test overrides only the fields it cares about, keeping each
 // scenario's actual intent legible instead of buried in boilerplate.
@@ -271,15 +274,21 @@ test("detailReference compares a row only with the average of its own period", (
   const afternoon = buildStateBenchmark(makeExecutiveComparison(rawRows.filter((item) => item.periodo === "TARDE")));
   const geralRow = detailed.find((item) => item.codesc === "1" && item.periodo === "GERAL");
   const tardeRow = detailed.find((item) => item.periodo === "TARDE");
+  const ready = (entries) => ({ status: "ready", byPeriod: new Map(entries) });
+  const all = ready([["GERAL", general], ["TARDE", afternoon]]);
 
-  // Sem filtro: só a linha GERAL é comparada; o turno nunca vai contra a média geral.
-  assert.deepEqual(detailReference(geralRow, general, ""), { samePeriod: true, reference: 210, gap: -10, schoolCount: 2 });
-  assert.deepEqual(detailReference(tardeRow, general, ""), { samePeriod: false, reference: null, gap: null, schoolCount: 0 });
-  // Com o turno escolhido, a referência é a média daquele turno.
-  assert.deepEqual(detailReference(tardeRow, afternoon, "TARDE"), { samePeriod: true, reference: 150, gap: 0, schoolCount: 1 });
-  assert.deepEqual(detailReference(geralRow, afternoon, "TARDE"), { samePeriod: false, reference: null, gap: null, schoolCount: 0 });
-  assert.deepEqual(detailReference(geralRow, general, "GERAL"), { samePeriod: true, reference: 210, gap: -10, schoolCount: 2 });
-  assert.deepEqual(detailReference(geralRow, new Map(), ""), { samePeriod: true, reference: null, gap: null, schoolCount: 0 });
+  // Sem filtro: cada linha contra a média do próprio período, nunca a de outro.
+  assert.deepEqual(detailReference(geralRow, all), { status: "ok", periodo: "GERAL", reference: 210, gap: -10, schoolCount: 2 });
+  assert.deepEqual(detailReference(tardeRow, all), { status: "ok", periodo: "TARDE", reference: 150, gap: 0, schoolCount: 1 });
+  // Sem referência do período da linha não há comparação: a geral não entra no lugar.
+  const onlyGeneral = ready([["GERAL", general]]);
+  assert.deepEqual(detailReference(tardeRow, onlyGeneral), { status: "none", periodo: "TARDE", reference: null, gap: null, schoolCount: 0 });
+  // Carregando, falha e filtro de ano são motivos diferentes de "não há dados".
+  for (const status of ["loading", "error"]) {
+    assert.equal(detailReference(geralRow, { status, byPeriod: new Map() }).status, status);
+  }
+  assert.equal(detailReference(geralRow, all, "2024").status, "year");
+  assert.equal(detailReference(geralRow, all, "2025").status, "ok");
 });
 
 test("the comparison and the description carry no classification of any kind", () => {
@@ -387,10 +396,10 @@ test("toCsv exports headers (including Codigo/Regiao) and escapes fields contain
     row({ nomesc: 'ESCOLA "TESTE"; LTDA', codesc: "42", codrmet: "3", year: 2025, medprof: 215 }),
   ]);
 
-  const csv = toCsv(detailed);
+  const csv = toCsv(detailed, NO_REFERENCES);
   const [header, dataLine] = csv.split("\n");
 
-  assert.equal(header, "Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;Diferença calculada pelo Tempo Docente (pontos);Variação calculada pelo Tempo Docente (%)");
+  assert.equal(header, "Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;Diferença calculada pelo Tempo Docente (pontos);Variação calculada pelo Tempo Docente (%);" + REFERENCE_HEADERS.join(";"));
   assert.match(dataLine, /"ESCOLA ""TESTE""; LTDA"/);
   assert.match(dataLine, /"42"/);
   assert.match(dataLine, /"3"/);
@@ -404,7 +413,7 @@ test("toCsv keeps schools sharing a nomesc distinguishable in the exported file 
     row({ codesc: "33613", nomesc: "CASTRO ALVES", codrmet: "5", year: 2024, medprof: 250 }),
   ]);
 
-  const csv = toCsv(detailed);
+  const csv = toCsv(detailed, NO_REFERENCES);
   const lines = csv.split("\n").slice(1); // drop header
   assert.equal(lines.length, 2);
 
@@ -425,7 +434,7 @@ test("CSV_BOM is exactly one U+FEFF character — the exact byte a text editor c
   // own header-string assertions above don't have to account for an invisible leading character.
   assert.equal(CSV_BOM.length, 1);
   assert.equal(CSV_BOM.charCodeAt(0), 0xfeff);
-  assert.equal(toCsv([]).startsWith(CSV_BOM), false);
+  assert.equal(toCsv([], NO_REFERENCES).startsWith(CSV_BOM), false);
 });
 
 // --- Escolas com nomes iguais, códigos diferentes --------------------------------------------
