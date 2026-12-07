@@ -1,4 +1,4 @@
-import { periodLabel } from "@/lib/saresp/labels";
+import { ALL_PERIODS, periodLabel } from "@/lib/saresp/labels";
 import { consultedScope } from "@/lib/saresp/report";
 import type { FilterState } from "@/lib/saresp/types";
 
@@ -7,7 +7,7 @@ import type { FilterState } from "@/lib/saresp/types";
 export default function ContextoImpressao({ school, filters }: { school: string; filters: FilterState }) {
   const items: Array<[string, string]> = [
     ["Escola", school],
-    ["Período", filters.period ? periodLabel(filters.period) : "não selecionado (resumo e gráficos usam o resultado geral)"],
+    ["Período", filters.period ? periodLabel(filters.period) : `Todos. ${ALL_PERIODS.summary} ${ALL_PERIODS.detail}`],
     ...consultedScope(filters),
   ];
 

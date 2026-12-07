@@ -3,10 +3,11 @@
 // e a fonte oficial — sem ordenar por valor e sem classificar.
 import { describeSchoolResults, detailReference, formatNumber, formatSigned, toTitleCase } from "./analysis.ts";
 import {
-  benchmarkLabels,
+  ALL_PERIODS,
   BENCHMARK_METHODOLOGY,
   DERIVED_NOTE,
   GAP_MESSAGES,
+  methodologyHeading,
   periodLabel,
   periodMeanName,
   REFERENCE_MESSAGES,
@@ -92,7 +93,7 @@ export function buildReportText({
   return [
     "Relatório SARESP — Tempo Docente",
     schoolLabel ? `Escola: ${schoolLabel}` : "Recorte atual (mais de uma escola)",
-    `Período considerado: ${periodLabel(period)}`,
+    ...(period ? [`Período considerado: ${periodLabel(period)}`] : [ALL_PERIODS.selected, ALL_PERIODS.summary, ...(detailRows.length ? [ALL_PERIODS.detail] : [])]),
     `Recorte consultado: ${consultedScope(filters)
       .map(([name, value]) => `${name}: ${value}`)
       .join("; ")}`,
@@ -104,7 +105,7 @@ export function buildReportText({
     ...(results.length ? results : ["- Sem dados para os filtros atuais."]),
     "",
     ...(detailRows.length ? [PERIOD_COMPARISON_TITLE, ...periodComparisonLines(detailRows, references, filters.year, !schoolLabel), ""] : []),
-    `Como calculamos a ${benchmarkLabels(period).long}: ${BENCHMARK_METHODOLOGY}`,
+    `${methodologyHeading(period, detailRows.length > 0)}: ${BENCHMARK_METHODOLOGY}`,
     "",
     `${RESPONSIBLE_USE_TITLE} (orientação do Tempo Docente):`,
     ...RESPONSIBLE_USE_ITEMS.map((item) => `- ${item}`),

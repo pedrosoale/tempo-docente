@@ -554,6 +554,58 @@ test("table, CSV and report carry no ranking, classification or diagnosis", () =
   }
 });
 
+// --- "Todos" no texto: resumo pelo resultado geral, comparação por período ---------------------------
+
+const ALL_PERIODS_HEADER = `Período selecionado: Todos.
+Resumo e gráficos: resultado geral.
+Comparação detalhada: cada linha usa a média do próprio período.
+`;
+const EVERY_MEAN = "Como calculamos cada média das escolas do recorte (a geral e a de cada período): ";
+const times = (text, part) => text.split(part).length - 1;
+
+test("with Todos, the report of one school and of several says both readings once, never just \"geral\"", () => {
+  const several = [...schoolRows(CASE, caseFilters), ...schoolRows("901124", caseFilters)];
+  for (const [rows, extra] of [
+    [caseRows, {}],
+    [several, { schoolLabel: null }],
+  ]) {
+    const text = reportOf(rows, allPeriods(), extra);
+    const html = buildReportHtml(text);
+    assert.equal(times(text, ALL_PERIODS_HEADER), 1);
+    for (const line of ALL_PERIODS_HEADER.trim().split(/\r?\n/)) assert.equal(times(html, line), 1, line);
+    assert.doesNotMatch(text, /Período considerado/);
+    assert.equal(times(text, EVERY_MEAN), 1);
+    assert.doesNotMatch(text, /Como calculamos a média geral/);
+    assert.equal(times(text, "calculadas pelo Tempo Docente com base"), 1);
+    assert.equal(periodLines(text).length, rows.length);
+    assert.doesNotMatch(text.split("Como ler estes resultados")[0], /ranking|posição|destaque|prioridade|acima|abaixo|melhor|pior|classifica|diagn[óo]stico/i);
+  }
+});
+
+test("a selected period keeps its own wording, in header and methodology", () => {
+  const names = { GERAL: ["geral", "média geral das escolas do recorte"], "MANHÃ": ["manhã", "média das escolas do recorte no período da manhã"], TARDE: ["tarde", "média das escolas do recorte no período da tarde"], NOITE: ["noite", "média das escolas do recorte no período da noite"] };
+  for (const [period, [label, mean]] of Object.entries(names)) {
+    const filters = { ...caseFilters, period };
+    const rows = schoolRows(period === "NOITE" ? "901124" : CASE, period === "NOITE" ? { ...NO_FILTERS, period } : filters);
+    for (const extra of [{ period }, { period, schoolLabel: null }]) {
+      const text = reportOf(rows, onePeriod(period, filters), extra);
+      assert.equal(times(text, `
+Período considerado: ${label}
+`), 1, period);
+      assert.equal(times(text, `Como calculamos a ${mean}: `), 1, period);
+      assert.doesNotMatch(text, /Período selecionado|Resumo e gráficos: resultado geral|cada linha usa a média/, period);
+    }
+  }
+});
+
+test("the page names the methodology by what it shows", () => {
+  const { methodologyHeading } = load(join(ROOT, "lib/saresp/labels"));
+  assert.equal(methodologyHeading("", true), EVERY_MEAN.slice(0, -2));
+  assert.equal(methodologyHeading("", false), "Como calculamos a média geral das escolas do recorte");
+  assert.equal(methodologyHeading("TARDE", true), "Como calculamos a média das escolas do recorte no período da tarde");
+  assert.match(read("app/saresp/components/SarespReport.tsx"), /<strong>\{methodologyHeading\(filters\.period, showsDetailedView\)\}:<\/strong> \{BENCHMARK_METHODOLOGY\}/);
+});
+
 // --- Arquivo derivado --------------------------------------------------------------------------------
 
 test("the published averages file is exactly what the published executive files give", () => {

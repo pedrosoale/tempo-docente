@@ -373,7 +373,7 @@ test("the approved wording is the only one about the change between editions", (
 
 // --- Média sempre qualificada e comparação por período --------------------------------------------
 
-const QUALIFIER = /^s? (do mesmo período|geral|das escolas do recorte|simples|oficial|da manhã|da tarde|da noite|da proficiência|desse mesmo turno)/;
+const QUALIFIER = /^s? (do mesmo período|do próprio período|geral|das escolas do recorte|simples|oficial|da manhã|da tarde|da noite|da proficiência|desse mesmo turno)/;
 function unqualifiedMeans(text) {
   return [...text.matchAll(/m[ée]dia/giu)].map((match) => text.slice(match.index + match[0].length, match.index + match[0].length + 30)).filter((after) => !QUALIFIER.test(after));
 }
@@ -499,7 +499,8 @@ test("the printed context names the school, the period and the rest of the cut",
   for (const expected of ["Recorte consultado", "ESCOLA FICTICIA — Cód. 1", "Período tarde", "Série/ano todos", "Componente todos", "Ano 2024 e 2025", "Rede Rede Estadual"]) {
     assert.ok(text.replace(/\s+/g, " ").includes(expected), `missing ${expected}: ${text}`);
   }
-  assert.match(visibleText(html("ContextoImpressao", { school: "x", filters: NO_FILTERS })), /não selecionado \(resumo e gráficos usam o resultado geral\)/);
+  const everyPeriod = visibleText(html("ContextoImpressao", { school: "x", filters: NO_FILTERS }));
+  assert.match(everyPeriod, /Período Todos\. Resumo e gráficos: resultado geral\. Comparação detalhada: cada linha usa a média do próprio período\./);
   assert.match(read("app/saresp/components/SarespReport.tsx"), /<ContextoImpressao school=\{consultedSchool\} filters=\{filters\} \/>/);
 });
 

@@ -427,6 +427,13 @@ não média simples) — por isso essa fonte não foi usada.
 - **Impressão:** filtros, busca, botões e navegação não saem no papel; o recorte
   consultado aparece escrito. As legendas se distinguem por preenchimento (cheio ou
   listrado) e traço (contínuo ou tracejado), não só por cor.
+- **Filtros no endereço:** os filtros ficam em `/saresp?busca=&escola=&serie=&componente=&periodo=&ano=&rede=`
+  (só os preenchidos), para sobreviverem a recarregar, voltar e avançar. `escola` é o código
+  da escola escolhida na lista, que é o que a identifica. A mudança substitui a entrada atual
+  do histórico. Valor inválido ou repetido é ignorado, nunca trocado por outro, e "Limpar"
+  volta a `/saresp`. O endereço canônico não leva consulta. Regras em `lib/saresp/url-state.ts`.
+- **Período "Todos":** o texto diz que o resumo e os gráficos usam o resultado geral e que,
+  na comparação detalhada, cada linha usa a média do próprio período.
 - **Sem ranking e sem classificação própria:** o site não lista escolas por
   resultado, alta ou queda, e não atribui rótulos como situação ou prioridade. O
   gráfico e as tabelas não usam cores de julgamento. A ordem é sempre fixa (nome,

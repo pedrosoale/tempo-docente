@@ -17,6 +17,21 @@ export function benchmarkLabels(period: string): { short: string; long: string }
     : { short: "Média geral do recorte", long: "média geral das escolas do recorte" };
 }
 
+// Sem período escolhido ("Todos"), há duas leituras na mesma tela e no mesmo relatório: o resumo usa o
+// resultado geral e a comparação detalhada usa a média do período de cada linha. As duas são ditas juntas.
+export const ALL_PERIODS = {
+  selected: "Período selecionado: Todos.",
+  summary: "Resumo e gráficos: resultado geral.",
+  detail: "Comparação detalhada: cada linha usa a média do próprio período.",
+} as const;
+
+// Título da nota de metodologia. Quando há comparação por período, não fala só da média geral.
+export function methodologyHeading(period: string, hasPeriodComparison: boolean): string {
+  return !period && hasPeriodComparison
+    ? "Como calculamos cada média das escolas do recorte (a geral e a de cada período)"
+    : `Como calculamos a ${benchmarkLabels(period).long}`;
+}
+
 // Aviso da tabela detalhada, que mostra uma linha por período.
 export function comparisonScopeNote(period: string): string {
   return period

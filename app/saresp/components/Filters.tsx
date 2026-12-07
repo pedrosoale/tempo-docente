@@ -1,5 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import SchoolCombobox from "./SchoolCombobox";
+import { YEAR_OPTIONS } from "@/lib/saresp/url-state";
 import type { FilterOptions, FilterState, SearchableIdentity } from "@/lib/saresp/types";
 
 function SelectFilter({
@@ -70,7 +71,7 @@ export default function Filters({
         <SelectFilter label="Série/Ano" value={filters.series} options={options.series} onChange={(value) => onChange("series", value)} />
         <SelectFilter label="Componente" value={filters.component} options={options.components} onChange={(value) => onChange("component", value)} />
         <SelectFilter label="Período" value={filters.period} options={options.periods} onChange={(value) => onChange("period", value)} />
-        <SelectFilter label="Ano" value={filters.year} options={["2024", "2025", "Comparativo"]} onChange={(value) => onChange("year", value)} />
+        <SelectFilter label="Ano" value={filters.year} options={YEAR_OPTIONS} onChange={(value) => onChange("year", value)} />
         <SelectFilter label="Rede/dependência" value={filters.network} options={options.networks} onChange={(value) => onChange("network", value)} />
       </div>
     </section>

@@ -31,7 +31,7 @@ const FORBIDDEN = /destaque|recupera|prioridade|pontos de aten|evolu[çc][ãa]o|
 
 test("the printed report identifies the school and period and restates the values", () => {
   const text = buildReportText(input);
-  assert.match(text, /^Relatório SARESP — Tempo Docente\nEscola: ESCOLA FICTICIA 1 — .*Cód\. 1\nPeríodo considerado: geral\n/);
+  assert.match(text, /^Relatório SARESP — Tempo Docente\nEscola: ESCOLA FICTICIA 1 — .*Cód\. 1\nPeríodo selecionado: Todos\.\nResumo e gráficos: resultado geral\.\n/);
   assert.match(text, /2024: 200,0 pontos; 2025: 180,0 pontos\. Diferença entre as edições: -20,0 pontos\./);
   assert.match(text, /Diferença para a média geral das escolas do recorte: [^\n]*pontos em 2024 \(2 escolas com dados\) e [^\n]*pontos em 2025 \(2 escolas com dados\)\./);
   assert.match(text, /Como calculamos a média geral das escolas do recorte:/);
