@@ -180,6 +180,12 @@
   transform: translateY(-1px);
 }
 
+.icon-text-button:disabled {
+  cursor: progress;
+  opacity: 0.55;
+  transform: none;
+}
+
 /* Filters */
 
 .filters-grid {
@@ -634,6 +640,17 @@
 .numeric {
   font-family: var(--font-geist-mono), monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Motivo de não haver referência ou diferença numa linha da tabela detalhada */
+.saresp-main td.reference-missing {
+  color: var(--soft-ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.saresp-main .comparison-note:empty {
+  margin: 0;
 }
 
 /* Resultados em texto: os mesmos números dos cartões, em frases */

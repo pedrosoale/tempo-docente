@@ -17,7 +17,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { buildSchoolAliases, buildSchoolIndex, makeExecutiveComparison } from "../../lib/saresp/analysis.ts";
+import { buildPeriodBenchmarks, buildSchoolAliases, buildSchoolIndex, makeExecutiveComparison } from "../../lib/saresp/analysis.ts";
 
 const root = process.cwd();
 const sourceDir = path.join(root, "data", "saresp", "source");
@@ -33,6 +33,19 @@ const years = [2024, 2025];
 // GERAL itself needs no variant: every group has a GERAL row, so it's numerically identical to the
 // default file.
 const PERIODOS_TO_PRECOMPUTE = ["MANHÃ", "TARDE", "NOITE"];
+const executiveVariantFile = (periodo) => `executive-${periodo.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{Diacritic}/gu, "")}.json`;
+
+// Recorte averages of every período, small enough to load whenever the detailed table shows all
+// períodos at once. `--benchmarks-only` rebuilds just this file from the committed JSON (no raw CSV
+// needed); `--check` verifies it without writing anything.
+const BENCHMARKS_FILE = "period-benchmarks.json";
+
+// The executive file the page reads for a período, if the generator publishes one. This is not the
+// list of períodos that exist: that comes only from the data (see publishedExecutiveByPeriod).
+const publishedExecutiveFile = (periodo) => {
+  if (periodo === "GERAL") return "executive.json";
+  return PERIODOS_TO_PRECOMPUTE.includes(periodo) ? executiveVariantFile(periodo) : null;
+};
 
 // Only the columns the app actually reads — depadm/depbol/cod_per/co_comp exist in the source
 // CSVs but nothing downstream consumes them. codrmet ("Código da Região Metropolitana" per the
@@ -188,6 +201,62 @@ async function writeExecutive(allRows, { periodo, filename }) {
   return { file: filename, rows: seed.length, bytes };
 }
 
+// Writes only when the content differs, so a repeated run leaves the file (and its mtime) alone.
+async function writePeriodBenchmarks(executiveByPeriod) {
+  const benchmarks = buildPeriodBenchmarks(executiveByPeriod);
+  const json = JSON.stringify(benchmarks);
+  const filePath = path.join(outputDir, BENCHMARKS_FILE);
+  const current = await readFile(filePath, "utf8").catch(() => null);
+  if (current !== json) await writeFile(filePath, json);
+  const periods = [...new Set(benchmarks.map((entry) => entry.periodo))];
+  return { file: BENCHMARKS_FILE, rows: benchmarks.length, periods, bytes: Buffer.byteLength(json), written: current !== json };
+}
+
+async function readPublished(filename) {
+  return JSON.parse(await readFile(path.join(outputDir, filename), "utf8"));
+}
+
+// Every published school row, in the order of schools-index.json: the complete data, all períodos.
+async function readPublishedSchoolRows() {
+  const index = await readPublished("schools-index.json");
+  const rows = [];
+  const BATCH_SIZE = 500;
+  for (let start = 0; start < index.length; start += BATCH_SIZE) {
+    const batch = await Promise.all(
+      index.slice(start, start + BATCH_SIZE).map(async (school) => (await readPublished(`schools/${school.codesc}.json`)).map((row) => ({ ...row, ...school })))
+    );
+    for (const schoolRows of batch) rows.push(...schoolRows);
+  }
+  return rows;
+}
+
+// The one rule used by the full generation, --benchmarks-only and --check: the períodos are the ones
+// found in the published school rows, so a new one is picked up without editing any list. Each uses
+// the executive file the page reads, when there is one (same rows, same order, same number as the
+// single-período screen); otherwise its executive rows are derived from the school rows.
+async function publishedExecutiveByPeriod() {
+  const rows = await readPublishedSchoolRows();
+  const byPeriod = {};
+  for (const periodo of new Set(rows.map((row) => row.periodo))) {
+    const filename = publishedExecutiveFile(periodo);
+    byPeriod[periodo] = filename
+      ? await readPublished(filename)
+      : toExecutiveSeed(makeExecutiveComparison(rows.filter((row) => row.periodo === periodo)));
+  }
+  return byPeriod;
+}
+
+async function checkPeriodBenchmarks() {
+  const expected = JSON.stringify(buildPeriodBenchmarks(await publishedExecutiveByPeriod()));
+  const current = await readFile(path.join(outputDir, BENCHMARKS_FILE), "utf8").catch(() => null);
+  if (current === expected) {
+    console.log(`${BENCHMARKS_FILE}: confere com os dados publicados`);
+    return;
+  }
+  console.error(`${BENCHMARKS_FILE}: diverge dos dados publicados (rode com --benchmarks-only)`);
+  process.exitCode = 1;
+}
+
 // Drops codesc/rede/codrmet/nomesc — recoverable from the fetch URL (codesc) and the
 // already-loaded schools-index entry (rede/codrmet/nomesc) — roughly halving each partition's size.
 function toSchoolDetailRow({ year, serieAno, periodo, componente, medprof }) {
@@ -222,6 +291,11 @@ async function writeSchoolPartitions(allRows) {
 }
 
 async function main() {
+  if (process.argv.includes("--check")) return checkPeriodBenchmarks();
+  if (process.argv.includes("--benchmarks-only")) {
+    console.log(JSON.stringify(await writePeriodBenchmarks(await publishedExecutiveByPeriod())));
+    return;
+  }
   await mkdir(outputDir, { recursive: true });
 
   const perYearRows = await Promise.all(years.map(readYear));
@@ -232,12 +306,14 @@ async function main() {
   artifacts.push(await writeSchoolAliases(allRows));
   artifacts.push(await writeExecutive(allRows, { periodo: null, filename: "executive.json" }));
   for (const periodo of PERIODOS_TO_PRECOMPUTE) {
-    const filename = `executive-${periodo.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{Diacritic}/gu, "")}.json`;
-    artifacts.push(await writeExecutive(allRows, { periodo, filename }));
+    artifacts.push(await writeExecutive(allRows, { periodo, filename: executiveVariantFile(periodo) }));
   }
 
   const partitions = await writeSchoolPartitions(allRows);
   artifacts.push({ file: "schools/<codesc>.json", ...partitions });
+
+  // Last, from what was just written: the same reading --benchmarks-only and --check do.
+  artifacts.push(await writePeriodBenchmarks(await publishedExecutiveByPeriod()));
 
   console.log(JSON.stringify({ totalRawRows: allRows.length, uniqueSchools: partitions.files, artifacts }, null, 2));
 }

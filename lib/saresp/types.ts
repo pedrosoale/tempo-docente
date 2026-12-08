@@ -57,6 +57,32 @@ export interface StateBenchmarkEntry {
 
 export type StateBenchmark = Map<string, StateBenchmarkEntry>;
 
+// Wire shape of public/data/saresp/period-benchmarks.json: one recorte average per período × rede ×
+// série × componente, precomputed by buildPeriodBenchmarks (lib/saresp/analysis.ts) from the same
+// executive rows each single-período view averages. rede "" means every network together.
+export interface PeriodBenchmarkRow extends StateBenchmarkEntry {
+  periodo: string;
+  rede: string;
+}
+
+// What the detailed table, CSV and printable report compare each row with: one benchmark per período,
+// and whether those references are available yet.
+export interface DetailReferences {
+  status: "ready" | "loading" | "error";
+  byPeriod: Map<string, StateBenchmark>;
+}
+
+// "ok": there is a 2025 average for the row's own período. The other values say why there is none.
+export type DetailReferenceStatus = "ok" | "none" | "year" | "loading" | "error";
+
+export interface DetailReference {
+  status: DetailReferenceStatus;
+  periodo: string;
+  reference: number | null;
+  gap: number | null;
+  schoolCount: number;
+}
+
 // buildSchoolStateComparison() output — one row per componente+série for the selected school,
 // with the recorte average and the difference to it in each year. No classification of any kind.
 export interface SchoolStateRow extends ExecutiveRow {

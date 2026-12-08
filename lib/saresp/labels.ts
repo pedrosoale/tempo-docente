@@ -17,12 +17,55 @@ export function benchmarkLabels(period: string): { short: string; long: string }
     : { short: "Média geral do recorte", long: "média geral das escolas do recorte" };
 }
 
+// Sem período escolhido ("Todos"), há duas leituras na mesma tela e no mesmo relatório: o resumo usa o
+// resultado geral e a comparação detalhada usa a média do período de cada linha. As duas são ditas juntas.
+export const ALL_PERIODS = {
+  selected: "Período selecionado: Todos.",
+  summary: "Resumo e gráficos: resultado geral.",
+  detail: "Comparação detalhada: cada linha usa a média do próprio período.",
+} as const;
+
+// Título da nota de metodologia. Quando há comparação por período, não fala só da média geral.
+export function methodologyHeading(period: string, hasPeriodComparison: boolean): string {
+  return !period && hasPeriodComparison
+    ? "Como calculamos cada média das escolas do recorte (a geral e a de cada período)"
+    : `Como calculamos a ${benchmarkLabels(period).long}`;
+}
+
 // Aviso da tabela detalhada, que mostra uma linha por período.
 export function comparisonScopeNote(period: string): string {
   return period
     ? `Cada linha é comparada com a ${benchmarkLabels(period).long}.`
-    : "Sem período selecionado, só as linhas GERAL são comparadas, com a média geral das escolas do recorte. Para comparar um turno, selecione o período: a referência passa a ser a média desse mesmo turno.";
+    : "Sem período selecionado, cada linha é comparada com a média das escolas do recorte no mesmo período da linha: Geral com Geral, Manhã com Manhã, Tarde com Tarde e Noite com Noite.";
 }
+
+// Colunas da tabela detalhada. Sem período escolhido, as linhas têm períodos diferentes, e o cabeçalho
+// não pode prometer uma média só.
+export function referenceColumnHeaders(period: string): { reference: string; gap: string } {
+  if (!period) return { reference: "Média do mesmo período no recorte 2025", gap: "Escola − média do mesmo período no recorte 2025" };
+  const { short } = benchmarkLabels(period);
+  return { reference: `${short} 2025`, gap: `Escola − ${short.toLowerCase()} 2025` };
+}
+
+// Nome da média de uma linha ("Média da manhã"), para identificar a referência dentro da célula.
+export function periodMeanName(period: string): string {
+  if (period === "GERAL") return "Média geral";
+  const turn = TURN_NAMES[period];
+  return turn ? `Média ${turn}` : `Média do período ${period}`;
+}
+
+// Por que não há referência (ou diferença). Nunca um "não comparado" genérico, e nunca um zero.
+export const REFERENCE_MESSAGES = {
+  none: "Nenhuma escola com dados neste período em 2025",
+  year: "O filtro Ano está em 2024 e esta comparação é de 2025",
+  loading: "Carregando referência…",
+  error: "Não foi possível carregar a referência deste período",
+} as const;
+export const GAP_MESSAGES = {
+  noReference: "Sem referência",
+  loading: "Aguardando referência",
+  noSchoolResult: "Escola sem resultado em 2025",
+} as const;
 
 // Quantas escolas formam uma média calculada pelo site. Escrito por extenso, nunca "n=3".
 export function schoolsWithData(count: number): string {
@@ -46,7 +89,8 @@ export function reducedBaseNotice(period: string, serieAno: string, year: number
 export const BENCHMARK_METHODOLOGY =
   "É a média simples (não ponderada por matrícula) da proficiência de todas as escolas que " +
   "atendem aos filtros aplicados agora — mesma série/ano, componente curricular, período e rede, " +
-  "quando filtrada. Sem filtro de período, entra o resultado GERAL de cada escola; com um turno " +
+  "quando filtrada. Sem filtro de período, os resumos e gráficos usam o resultado GERAL de cada " +
+  "escola, e a tabela detalhada compara cada linha com as escolas do mesmo período; com um turno " +
   "escolhido, entram só os resultados daquele turno. Quando o filtro de rede está em “Todos”, o " +
   "recorte mistura escolas de todas as redes disponíveis (estadual, municipal etc.) na mesma " +
   "conta. Não é a média oficial divulgada pela SEDUC-SP, que pode usar ponderação ou metodologia " +

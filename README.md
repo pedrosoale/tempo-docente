@@ -248,6 +248,29 @@ CODRMET;CODESC;NOMESC;SERIE_ANO;COD_PER;PERIODO;CO_COMP;DS_COMP;MEDPROF`) e rode
 npm run saresp:build-data    # lê os CSVs, gera os artefatos em public/data/saresp/
 ```
 
+O arquivo das médias por período também pode ser refeito ou só conferido a partir dos
+JSON já publicados, sem os CSVs:
+
+```bash
+node --experimental-strip-types scripts/saresp/build-data.mjs --benchmarks-only
+```
+
+```bash
+node --experimental-strip-types scripts/saresp/build-data.mjs --check
+```
+
+`--check` não grava nada e termina com erro se o arquivo divergir; uma segunda geração
+com o mesmo conteúdo não regrava o arquivo.
+
+**Quais períodos entram:** os que aparecem nos dados publicados por escola
+(`schools/<codesc>.json`), uma regra só para a geração completa, `--benchmarks-only` e
+`--check` (`publishedExecutiveByPeriod`). Um período novo na fonte entra sem editar
+nenhuma lista, com a própria média; um período ausente não cria linha. Quando a página
+lê um arquivo executivo do período (geral, manhã, tarde, noite), a média sai dele; nos
+demais, sai dos arquivos por escola. Um período novo ainda **não aparece no filtro
+Período da página**, cuja lista é fixa em `SarespReport.tsx`; incluí-lo lá, com o
+arquivo executivo dele, é um passo à parte.
+
 Os artefatos gerados **são** commitados (diferente do CSV) porque são o que o app
 de fato serve em produção — sem eles `/saresp` quebra, já que (igual ao BNCC) não
 há hook `predev`/`prebuild` regenerando automaticamente, é manual e intencional.
@@ -304,6 +327,15 @@ carregado + dados particionados sob demanda:
   raro: medido nos dados reais, 79% dos grupos `codesc×serieAno×componente` têm
   linha MANHÃ e 57% têm TARDE, contra 100% com `GERAL` — por isso `GERAL` não
   precisa de variante própria, mas MANHÃ/TARDE precisam.
+- **`period-benchmarks.json`** (11.394 bytes / ~1,8KB gzip, 58 linhas) — **cálculo do
+  Tempo Docente, não é dado da fonte**: a média simples das escolas do recorte e o
+  número de escolas com dados, por período × rede (`""` = todas) × série ×
+  componente, para as duas edições. Só agregados, sem nenhuma escola identificada.
+  É gerado por `buildPeriodBenchmarks` a partir das mesmas linhas executivas de cada
+  período, pela mesma conta (`buildStateBenchmark`) das telas de um período só, e por
+  isso dá o mesmo número. É buscado quando a tabela detalhada aparece sem período
+  selecionado; sem ele, comparar cada linha com o próprio período exigiria baixar os
+  três arquivos de turno (~8,6MB crus / ~722KB gzip, três requisições).
 - **`schools/<codesc>.json`** (9.760 arquivos, mediana 1.641 bytes, média 1.585
   bytes, de 403 a 3.701 bytes) — as linhas cruas de uma escola (os dois anos,
   todos os períodos), na forma enxuta `{year, serieAno, periodo, componente,
@@ -365,11 +397,18 @@ não média simples) — por isso essa fonte não foi usada.
 - **Consulta individual:** a pessoa busca uma escola e vê os valores publicados de
   2024 e 2025, a comparação com a média das escolas do recorte, gráfico, texto
   descritivo, tabela por período e exportação em CSV.
-- **Comparação por período:** sem período selecionado, a referência é a média geral
-  (resultado `GERAL` de cada escola) e, na tabela detalhada, só as linhas `GERAL` são
-  comparadas. Com um turno selecionado, a referência é a média daquele turno. Um
-  turno nunca é comparado com a média geral, e todo rótulo diz de qual média se
-  trata (`benchmarkLabels` e `detailReference` em `lib/saresp/`).
+- **Comparação por período:** na tabela detalhada, no CSV e no relatório para
+  impressão, cada linha é comparada com a média das escolas do recorte **no mesmo
+  período da linha** (Geral com Geral, Manhã com Manhã, Tarde com Tarde, Noite com
+  Noite), na mesma série, componente e rede — com ou sem período selecionado, e com os
+  mesmos números nos dois casos (`detailReference` em `lib/saresp/analysis.ts`). Um
+  turno nunca é comparado com a média geral nem com a de outro turno. Sem período
+  selecionado, os resumos e gráficos usam a média geral. Todo rótulo diz de qual média
+  se trata (`lib/saresp/labels.ts`).
+- **Quando não há comparação,** a célula diz o motivo: nenhuma escola com dados no
+  período em 2025, filtro Ano em 2024, referência ainda carregando ou falha ao
+  carregar. Nunca aparece zero, e a exportação e o relatório ficam desativados
+  enquanto as referências carregam.
 - **Sem agregado entre anos escolares:** os resultados são mostrados por ano/série.
   O site não calcula média única juntando 2º, 5º e 9º ano: não há base documental
   para esse número. (Isso não afirma que as escalas sejam incomparáveis; o sumário
@@ -380,12 +419,21 @@ não média simples) — por isso essa fonte não foi usada.
   período noturno (9º ano de 2024, três escolas). Não há limite oficial nem
   critério geral definido; essa definição está pendente.
 - **CSV:** separado por `;`, UTF-8 com BOM, vírgula decimal e uma casa, como na tela
-  (a fonte publica a proficiência com no máximo uma casa). Sem coluna de situação.
+  (a fonte publica a proficiência com no máximo uma casa). Uma linha por escola, série,
+  componente e período. Sem coluna de classificação da escola. Ver "Colunas de
+  referência no CSV" abaixo.
   Textos que uma planilha leria como fórmula recebem um apóstrofo à frente. Ver
   "Variação percentual no CSV" abaixo.
 - **Impressão:** filtros, busca, botões e navegação não saem no papel; o recorte
   consultado aparece escrito. As legendas se distinguem por preenchimento (cheio ou
   listrado) e traço (contínuo ou tracejado), não só por cor.
+- **Filtros no endereço:** os filtros ficam em `/saresp?busca=&escola=&serie=&componente=&periodo=&ano=&rede=`
+  (só os preenchidos), para sobreviverem a recarregar, voltar e avançar. `escola` é o código
+  da escola escolhida na lista, que é o que a identifica. A mudança substitui a entrada atual
+  do histórico. Valor inválido ou repetido é ignorado, nunca trocado por outro, e "Limpar"
+  volta a `/saresp`. O endereço canônico não leva consulta. Regras em `lib/saresp/url-state.ts`.
+- **Período "Todos":** o texto diz que o resumo e os gráficos usam o resultado geral e que,
+  na comparação detalhada, cada linha usa a média do próprio período.
 - **Sem ranking e sem classificação própria:** o site não lista escolas por
   resultado, alta ou queda, e não atribui rótulos como situação ou prioridade. O
   gráfico e as tabelas não usam cores de julgamento. A ordem é sempre fixa (nome,
@@ -417,8 +465,9 @@ não média simples) — por isso essa fonte não foi usada.
   valores aparecem sem alteração, só formatados com uma casa decimal.
 - **Calculado pelo Tempo Docente:** a diferença em pontos entre as edições
   (`2025 − 2024`); a variação percentual (só no CSV); a média simples das escolas do
-  recorte, a diferença entre a escola e essa média e a mudança nessa diferença; a
-  contagem de escolas com dados e o número de registros no recorte.
+  recorte (na tela, no CSV, no relatório e em `period-benchmarks.json`), a diferença
+  entre a escola e essa média e a mudança nessa diferença; a contagem de escolas com
+  dados e o número de registros no recorte.
 - **Texto gerado:** o bloco "Resultados em texto" e o relatório para impressão
   descrevem, em frases, os mesmos valores acima.
 - **Arredondamento:** o que o site mostra tem uma casa decimal. Cada conta usa os
@@ -426,7 +475,7 @@ não média simples) — por isso essa fonte não foi usada.
   médias pode divergir em 0,1 da subtração feita com os números já arredondados.
 - **Aviso na página:** "Diferenças em pontos e variações percentuais são calculadas pelo Tempo Docente com base nos valores oficiais das edições consultadas."
   Aparece uma vez por consulta, junto da primeira tela com diferenças, e no relatório
-  de uma escola. A visão geral não mostra diferenças.
+  que traz diferenças. A visão geral não mostra diferenças.
 - **Leitura:** esses cálculos não são classificações oficiais da SEDUC-SP e não
   indicam causa, mérito ou responsabilidade.
 
@@ -454,6 +503,18 @@ A coluna `Variação calculada pelo Tempo Docente (%)` **não é publicada pela 
 - **Leitura:** a variação não é classificação e não indica causa, mérito ou
   responsabilidade.
 
+**Colunas de referência no CSV** (todas do Tempo Docente, depois da variação):
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `Média do mesmo período no recorte 2025 calculada pelo Tempo Docente (não é a média oficial da SEDUC-SP)` | média simples das escolas do recorte no período da linha |
+| `Período da referência` | o mesmo período da linha |
+| `Escolas com dados na referência 2025` | quantas escolas formam a média |
+| `Diferença escola − referência 2025 calculada pelo Tempo Docente (pontos)` | `Prof 2025 − média`, com a média sem arredondar |
+| `Observação sobre a referência` | "Média calculada" ou o motivo de não haver comparação |
+
+Sem referência, os números ficam vazios (nunca zero).
+
 ### Metodologia do benchmark ("média das escolas do recorte")
 
 O número comparado contra cada escola em `/saresp` **não é a média oficial da rede
@@ -462,8 +523,9 @@ da proficiência de todas as escolas que atendem aos filtros aplicados no moment
 mesma série/ano, componente curricular, rede e demais filtros ativos
 (`buildStateBenchmark` em `lib/saresp/analysis.ts`, agrupada estritamente por
 `serieAno|componente`, nunca misturando série ou componente diferentes). Sem filtro
-de período entra o resultado `GERAL` de cada escola; com um turno, só os resultados
-dele. A UI chama esse valor de "média geral das escolas do recorte" ou "média das
+de período, resumos e gráficos usam o resultado `GERAL` de cada escola; com um turno,
+só os resultados dele; a tabela detalhada, o CSV e o relatório usam sempre a média do
+período de cada linha. A UI chama esse valor de "média geral das escolas do recorte" ou "média das
 escolas do recorte no período da manhã/tarde/noite" (não "média do Estado") e expõe
 essa explicação diretamente na página — ver o texto centralizado em
 `lib/saresp/labels.ts`, que é a única fonte da palavra usada em toda a interface e

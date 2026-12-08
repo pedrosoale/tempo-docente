@@ -77,6 +77,9 @@ const rowsOf = (codesc) =>
     BENCHMARK
   );
 
+// Referências da tabela detalhada: a média informada vale para o período dela (GERAL quando nenhum).
+const refs = (benchmark, period = "") => ({ status: "ready", byPeriod: new Map([[period || "GERAL", benchmark]]) });
+
 const NO_FILTERS = { school: "", series: "", component: "", period: "", year: "", network: "" };
 
 function loadedViews() {
@@ -90,7 +93,7 @@ function loadedViews() {
       html("ResultadosEmTexto", { rows, schoolLabel: `ESCOLA FICTICIA ${codesc}`, period: "" }),
       html("ComparisonTable", {
         rows: analysis.makeComparison(RAW.filter((row) => row.codesc === codesc)),
-        stateBenchmark: BENCHMARK,
+        references: refs(BENCHMARK),
         period: "",
         showNote: false,
         onExport() {},
@@ -218,7 +221,7 @@ test("the individual consultation keeps its official values, tables and chart", 
   assert.match(chart, /<svg[^>]*role="img"[^>]*aria-label="MATEMÁTICA: resultados da escola e média geral das escolas do recorte em 2024 e 2025"/);
   assert.match(chart, /Média geral das escolas do recorte/);
 
-  const table = html("ComparisonTable", { rows: analysis.makeComparison(RAW.filter((row) => row.codesc === "2")), stateBenchmark: BENCHMARK, period: "", onExport() {}, onPrint() {} });
+  const table = html("ComparisonTable", { rows: analysis.makeComparison(RAW.filter((row) => row.codesc === "2")), references: refs(BENCHMARK), period: "", onExport() {}, onPrint() {} });
   assert.equal((table.match(/<th>/g) ?? []).length, (table.match(/<td/g) ?? []).length);
   assert.match(table, /Exportar CSV/);
   assert.match(table, /ESCOLA FICTICIA BETA/);
@@ -370,7 +373,7 @@ test("the approved wording is the only one about the change between editions", (
 
 // --- Média sempre qualificada e comparação por período --------------------------------------------
 
-const QUALIFIER = /^s? (geral|das escolas do recorte|simples|oficial|da manhã|da tarde|da noite|da proficiência|desse mesmo turno)/;
+const QUALIFIER = /^s? (do mesmo período|do próprio período|geral|das escolas do recorte|simples|oficial|da manhã|da tarde|da noite|da proficiência|desse mesmo turno)/;
 function unqualifiedMeans(text) {
   return [...text.matchAll(/m[ée]dia/giu)].map((match) => text.slice(match.index + match[0].length, match.index + match[0].length + 30)).filter((after) => !QUALIFIER.test(after));
 }
@@ -386,7 +389,7 @@ test("no view says just \"average\": every mention tells which one", () => {
       html("EvolutionChart", { rows, period }),
       html("EvolutionChart", { rows: [], period }),
       html("ResultadosEmTexto", { rows, schoolLabel: "B", period }),
-      html("ComparisonTable", { rows: analysis.makeComparison(RAW), stateBenchmark: BENCHMARK, period, onExport() {}, onPrint() {} }),
+      html("ComparisonTable", { rows: analysis.makeComparison(RAW), references: refs(BENCHMARK, period), period, onExport() {}, onPrint() {} }),
     ].map((markup) => `${visibleText(markup)} ${[...markup.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]).join(" ")}`);
     texts.push(labels.BENCHMARK_METHODOLOGY, labels.comparisonScopeNote(period), labels.benchmarkLabels(period).long, labels.benchmarkLabels(period).short);
     // A cautela se refere à média já nomeada ao lado dela.
@@ -407,24 +410,29 @@ test("each period has its own reference name", () => {
   assert.match(text, /Diferença para a média das escolas do recorte no período da tarde: /);
 });
 
-test("without a period filter the detailed table compares only the general rows", () => {
-  const detailed = analysis.makeComparison([...RAW, raw("2", "ESCOLA FICTICIA BETA", 2025, 120, { periodo: "TARDE" })].filter((row) => row.codesc === "2"));
-  const table = html("ComparisonTable", { rows: detailed, stateBenchmark: BENCHMARK, period: "", onExport() {}, onPrint() {} });
+test("without a period filter the detailed table compares each row with its own period", () => {
+  const rawRows = [...RAW, raw("2", "ESCOLA FICTICIA BETA", 2025, 120, { periodo: "TARDE" }), raw("3", "ESCOLA FICTICIA GAMA", 2025, 100, { periodo: "TARDE" })];
+  const afternoonBenchmark = analysis.buildStateBenchmark(analysis.makeExecutiveComparison(rawRows.filter((row) => row.periodo === "TARDE")));
+  const detailed = analysis.makeComparison(rawRows.filter((row) => row.codesc === "2"));
+  const references = { status: "ready", byPeriod: new Map([["GERAL", BENCHMARK], ["TARDE", afternoonBenchmark]]) };
+  const table = html("ComparisonTable", { rows: detailed, references, period: "", onExport() {}, onPrint() {} });
   const lines = [...table.matchAll(/<tr>(.*?)<\/tr>/g)].map((match) => visibleText(match[1]));
   const general = lines.find((line) => line.includes("GERAL") && line.includes("ESCOLA"));
   const afternoon = lines.find((line) => line.includes("TARDE"));
-  assert.doesNotMatch(general, /Não comparado/);
-  assert.equal(afternoon.match(/Não comparado/g).length, 2);
-  assert.doesNotMatch(afternoon, /-\d+,\d\s*$/);
+  // GERAL: média de 240, 190 e 205. TARDE: média de 120 e 100.
+  assert.match(general, /211,7 Média geral 3 escolas com dados -21,7\s*$/);
+  assert.match(afternoon, /110,0 Média da tarde 2 escolas com dados \+10,0\s*$/);
   const text = visibleText(table);
-  assert.match(text, /Média geral do recorte 2025/);
-  assert.match(text, /Sem período selecionado, só as linhas GERAL são comparadas/);
-  assert.match(text, /selecione o período/);
+  assert.doesNotMatch(text, /Não comparado|só as linhas GERAL/);
+  assert.match(text, /Média do mesmo período no recorte 2025/);
+  assert.match(text, /Escola − média do mesmo período no recorte 2025/);
+  assert.doesNotMatch(text, /Média geral do recorte 2025/);
+  assert.match(text, /cada linha é comparada com a média das escolas do recorte no mesmo período da linha/);
 
-  const turn = visibleText(html("ComparisonTable", { rows: detailed.filter((row) => row.periodo === "TARDE"), stateBenchmark: BENCHMARK, period: "TARDE", onExport() {}, onPrint() {} }));
+  const turn = visibleText(html("ComparisonTable", { rows: detailed.filter((row) => row.periodo === "TARDE"), references: refs(afternoonBenchmark, "TARDE"), period: "TARDE", onExport() {}, onPrint() {} }));
   assert.match(turn, /Média da tarde no recorte 2025/);
   assert.match(turn, /Cada linha é comparada com a média das escolas do recorte no período da tarde\./);
-  assert.doesNotMatch(turn, /Não comparado/);
+  assert.match(turn, /110,0\s+2 escolas com dados\s+\+10,0/);
 });
 
 test("the published per-period summaries are each school's values of that period only", () => {
@@ -491,7 +499,8 @@ test("the printed context names the school, the period and the rest of the cut",
   for (const expected of ["Recorte consultado", "ESCOLA FICTICIA — Cód. 1", "Período tarde", "Série/ano todos", "Componente todos", "Ano 2024 e 2025", "Rede Rede Estadual"]) {
     assert.ok(text.replace(/\s+/g, " ").includes(expected), `missing ${expected}: ${text}`);
   }
-  assert.match(visibleText(html("ContextoImpressao", { school: "x", filters: NO_FILTERS })), /não selecionado \(resumo e gráficos usam o resultado geral\)/);
+  const everyPeriod = visibleText(html("ContextoImpressao", { school: "x", filters: NO_FILTERS }));
+  assert.match(everyPeriod, /Período Todos\. Resumo e gráficos: resultado geral\. Comparação detalhada: cada linha usa a média do próprio período\./);
   assert.match(read("app/saresp/components/SarespReport.tsx"), /<ContextoImpressao school=\{consultedSchool\} filters=\{filters\} \/>/);
 });
 
@@ -565,7 +574,7 @@ function views(data, period) {
     comparison: html("SchoolVsState", { schoolLabel: "ESCOLA 0", rows: data.rows, period }),
     chart: html("EvolutionChart", { rows: data.rows, period }),
     narrative: html("ResultadosEmTexto", { rows: data.rows, schoolLabel: "ESCOLA 0", period }),
-    table: html("ComparisonTable", { rows: data.detailed, stateBenchmark: data.benchmark, period, onExport() {}, onPrint() {} }),
+    table: html("ComparisonTable", { rows: data.detailed, references: refs(data.benchmark, period), period, onExport() {}, onPrint() {} }),
   };
 }
 
@@ -712,7 +721,7 @@ const headerCells = (markup) => [...markup.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/
 function differenceViews(codesc, period = "") {
   const rows = rowsOf(codesc);
   const detailed = analysis.makeComparison(RAW.filter((row) => row.codesc === codesc));
-  const table = (showNote) => html("ComparisonTable", { rows: detailed, stateBenchmark: BENCHMARK, period, showNote, onExport() {}, onPrint() {} });
+  const table = (showNote) => html("ComparisonTable", { rows: detailed, references: refs(BENCHMARK, period), period, showNote, onExport() {}, onPrint() {} });
   return {
     summary: html("ResultSummaryCards", { rows: EXECUTIVE.filter((row) => row.codesc === codesc) }),
     comparison: html("SchoolVsState", { schoolLabel: "ESCOLA FICTICIA", rows, period }),

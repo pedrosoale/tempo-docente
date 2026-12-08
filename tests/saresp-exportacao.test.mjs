@@ -6,11 +6,13 @@ import test from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CSV_BOM, CSV_DECIMALS, formatCsvNumber, formatNumber, makeComparison, neutralizeCsvText, toCsv } from "../lib/saresp/analysis.ts";
+import { CSV_BOM, CSV_DECIMALS, formatCsvNumber, formatNumber, makeComparison, neutralizeCsvText, REFERENCE_HEADERS, toCsv } from "../lib/saresp/analysis.ts";
 
 const PERCENT = "Variação calculada pelo Tempo Docente (%)";
 const DIFFERENCE = "Diferença calculada pelo Tempo Docente (pontos)";
-const HEADER = `Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;${DIFFERENCE};${PERCENT}`;
+const HEADER = `Escola;Codigo;Regiao;Serie/Ano;Componente;Periodo;Rede;Prof 2024;Prof 2025;${DIFFERENCE};${PERCENT};${REFERENCE_HEADERS.join(";")}`;
+// Sem referências: as colunas de comparação ficam vazias, com o motivo escrito (ver saresp-periodos.test.mjs).
+const NO_REFERENCES = { status: "ready", byPeriod: new Map() };
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const NUMERIC_CELL = /^(-?\d+,\d)?$/;
 
@@ -56,9 +58,11 @@ const raw = (year, medprof, extra = {}) => ({
 });
 
 test("the export has exactly the official columns and no interpretive one", () => {
-  const csv = toCsv(makeComparison([raw(2024, 200), raw(2025, 215)]));
+  const csv = toCsv(makeComparison([raw(2024, 200), raw(2025, 215)]), NO_REFERENCES);
   assert.equal(csv.split("\n")[0], HEADER);
-  assert.doesNotMatch(csv, /Status|Destaque|recupera|Aten[çc][ãa]o|Prioridade|Diagn[óo]stico|ranking|Evolu[çc]|Pequena varia|m[ée]dia|recorte/i);
+  assert.doesNotMatch(csv, /Status|Destaque|recupera|Aten[çc][ãa]o|Prioridade|Diagn[óo]stico|ranking|Evolu[çc]|Pequena varia|acima|abaixo/i);
+  // Antes das colunas de referência, só o que já havia: nada de média.
+  assert.doesNotMatch(csv.split("\n")[0].split(";").slice(0, 11).join(";"), /m[ée]dia|recorte/i);
   assert.doesNotMatch(csv, /public\/data|\.json|[A-Z]:\\/);
 });
 
@@ -97,7 +101,7 @@ test("one line per school × grade × period × subject, keeping accents, quotes
     raw(2024, 180, { componente: "MATEMÁTICA", serieAno: "9º Ano EF" }),
   ];
   const detailed = makeComparison(rows);
-  const [header, ...lines] = parse(toCsv(detailed));
+  const [header, ...lines] = parse(toCsv(detailed, NO_REFERENCES));
 
   assert.equal(lines.length, 3);
   assert.equal(lines.length, detailed.length);
@@ -128,12 +132,12 @@ test("text that a spreadsheet would run as a formula is neutralised, numbers are
     raw(2024, 200, { codesc: String(i + 1), nomesc: name, rede: name, codrmet: name }),
     raw(2025, 180, { codesc: String(i + 1), nomesc: name, rede: name, codrmet: name }),
   ]);
-  const [header, ...lines] = parse(toCsv(makeComparison(rows)));
+  const [header, ...lines] = parse(toCsv(makeComparison(rows), NO_REFERENCES));
   assert.equal(lines.length, dangerous.length);
   for (const line of lines) {
     assert.equal(line.length, header.length);
     for (const index of [0, 2, 6]) assert.match(line[index], /^'/);
-    assert.deepEqual(line.slice(7), ["200,0", "180,0", "-20,0", "-10,0"]);
+    assert.deepEqual(line.slice(7, 11), ["200,0", "180,0", "-20,0", "-10,0"]);
   }
 });
 
@@ -149,7 +153,7 @@ test("as a file: BOM, UTF-8, constant columns and every school's published value
   const folder = mkdtempSync(join(tmpdir(), "saresp-csv-"));
   try {
     const file = join(folder, "comparativo.csv");
-    writeFileSync(file, `${CSV_BOM}${toCsv(rows)}`, "utf8");
+    writeFileSync(file, `${CSV_BOM}${toCsv(rows, NO_REFERENCES)}`, "utf8");
     const bytes = readFileSync(file);
     assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
     const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(3));
@@ -162,9 +166,10 @@ test("as a file: BOM, UTF-8, constant columns and every school's published value
     let ties = 0;
     const check = (condition, line, what) => condition || problems.push(`${what}: ${line.join(";")}`);
     for (const line of lines) {
-      check(line.length === 11, line, "column count");
+      check(line.length === 16, line, "column count");
       check(!line.slice(0, 7).some((cell) => /^[=+\-@\t\r]/.test(cell)), line, "formula-like text");
       const [p2024, p2025, diff, percent] = line.slice(7);
+      check(line[11] === "" && line[13] === "" && line[14] === "", line, "reference without data");
       check([p2024, p2025, diff, percent].every((cell) => NUMERIC_CELL.test(cell) && cell !== "-0,0"), line, "number format");
       if (p2024) exported.push(`${line[1]}|2024|${line[3]}|${line[4]}|${line[5]}|${toNumber(p2024)}`);
       if (p2025) exported.push(`${line[1]}|2025|${line[3]}|${line[4]}|${line[5]}|${toNumber(p2025)}`);
@@ -189,9 +194,9 @@ test("as a file: BOM, UTF-8, constant columns and every school's published value
 });
 
 test("the percentage column says it is a Tempo Docente calculation, and the README documents it", () => {
-  const header = toCsv([]).split("\n")[0].split(";");
-  assert.equal(header.at(-1), PERCENT);
-  for (const part of ["Variação", "calculada pelo Tempo Docente", "(%)"]) assert.ok(header.at(-1).includes(part), part);
+  const header = toCsv([], NO_REFERENCES).split("\n")[0].split(";");
+  assert.equal(header[10], PERCENT);
+  for (const part of ["Variação", "calculada pelo Tempo Docente", "(%)"]) assert.ok(header[10].includes(part), part);
   for (const bare of ["Variação", "Variacao %", "Evolução", "Diferença", "Diferenca", "%", "Status"]) assert.ok(!header.includes(bare), bare);
 
   const readme = read("README.md").replace(/\s+/g, " ");
@@ -213,16 +218,18 @@ test("the percentage column says it is a Tempo Docente calculation, and the READ
 });
 
 test("derived columns are named as Tempo Docente calculations and official columns are not", () => {
-  const header = toCsv([]).split("\n")[0].split(";");
-  assert.deepEqual(header.slice(-2), [DIFFERENCE, PERCENT]);
+  const header = toCsv([], NO_REFERENCES).split("\n")[0].split(";");
+  assert.deepEqual(header.slice(9, 11), [DIFFERENCE, PERCENT]);
   assert.deepEqual(
     header.filter((name) => name.includes("calculada pelo Tempo Docente")),
-    [DIFFERENCE, PERCENT]
+    [DIFFERENCE, PERCENT, REFERENCE_HEADERS[0], REFERENCE_HEADERS[3]]
   );
+  // A coluna da média diz que não é a oficial.
+  assert.match(REFERENCE_HEADERS[0], /calculada pelo Tempo Docente \(não é a média oficial da SEDUC-SP\)$/);
   // Nenhuma coluna com diferença ou variação fica sem dizer quem calculou, e nada se diz oficial.
   for (const name of header) {
     if (/difere|varia|mudan|evolu/i.test(name)) assert.match(name, /calculada pelo Tempo Docente/, name);
-    assert.doesNotMatch(name, /oficial|SEDUC|status|situa/i, name);
+    if (name !== REFERENCE_HEADERS[0]) assert.doesNotMatch(name, /oficial|SEDUC|status|situa/i, name);
   }
   const readme = read("README.md");
   assert.ok(readme.includes(`\`${DIFFERENCE.split(" (")[0]}`), "README names the points column");
@@ -232,5 +239,5 @@ test("derived columns are named as Tempo Docente calculations and official colum
 test("the button writes a UTF-8 file with BOM, under a neutral name", () => {
   assert.equal(CSV_BOM.codePointAt(0), 0xfeff);
   const report = read("app/saresp/components/SarespReport.tsx");
-  assert.match(report, /downloadFile\("comparativo-saresp-filtrado\.csv", `\$\{CSV_BOM\}\$\{toCsv\(comparison\)\}`, "text\/csv;charset=utf-8"\)/);
+  assert.match(report, /downloadFile\("comparativo-saresp-filtrado\.csv", `\$\{CSV_BOM\}\$\{toCsv\(comparison, references, filters\.year\)\}`, "text\/csv;charset=utf-8"\)/);
 });

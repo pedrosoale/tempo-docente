@@ -1,5 +1,5 @@
 import { describeSchoolResults } from "@/lib/saresp/analysis";
-import { DERIVED_NOTE_ID, periodLabel } from "@/lib/saresp/labels";
+import { ALL_PERIODS, DERIVED_NOTE_ID, periodLabel } from "@/lib/saresp/labels";
 import type { SchoolStateRow } from "@/lib/saresp/types";
 
 // Leitura em texto dos mesmos números dos cartões e da tabela — descreve, não classifica.
@@ -18,7 +18,9 @@ export default function ResultadosEmTexto({ rows, schoolLabel, period }: { rows:
       </div>
 
       <p className="result-text-context">
-        Escola: {schoolLabel}. Período considerado: {periodLabel(period)}. As diferenças deste bloco são cálculos do Tempo Docente.
+        Escola: {schoolLabel}.{" "}
+        {period ? `Período considerado: ${periodLabel(period)}.` : `${ALL_PERIODS.selected} ${ALL_PERIODS.summary} ${ALL_PERIODS.detail}`} As
+        diferenças deste bloco são cálculos do Tempo Docente.
       </p>
 
       {results.length ? (
