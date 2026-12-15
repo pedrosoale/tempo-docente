@@ -539,6 +539,8 @@ test("a integração só usa a biblioteca própria: sem fetch/XHR, sem component
   assert.match(pagina, /@\/lib\/bncc\/computacao-consulta/);
   assert.doesNotMatch(pagina, /getAllRegistros\(\)\s*,\s*\.\.\./);
   assert.ok(!existsSync(join(RAIZ, "app", "bncc", "[codigo]", "computacao")));
+  // a ficha curricular vive no grupo (bncc-skill): a mesma garantia vale no novo endereço do arquivo
+  assert.ok(!existsSync(join(RAIZ, "app", "(bncc-skill)", "bncc", "[codigo]", "computacao")));
   assert.ok(!readdirSync(join(RAIZ, "public", "data")).some((n) => /bncc|computa/i.test(n)));
 });
 
