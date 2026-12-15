@@ -8,7 +8,8 @@ import "@/app/bncc/bncc.css";
 // vai para um segmento oculto (<div hidden id="S:n">) que só aparece depois que o JavaScript o revela.
 // O acesso à BNCC Computação levou a página principal além desse limite e a busca por GET precisa
 // funcionar sem JavaScript, então ela fica fora dele. O resto é igual ao layout de app/bncc/layout.tsx
-// (mesmo Header, Footer, <main> e bncc.css); as páginas filhas de /bncc continuam em app/bncc.
+// (mesmo Header, Footer, <main> e bncc.css); as páginas filhas de /bncc continuam em app/bncc, menos a
+// ficha /bncc/{codigo}, que está em app/(bncc-skill) pelo mesmo motivo.
 export default function BnccHubLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <>
