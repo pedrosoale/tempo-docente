@@ -189,6 +189,7 @@ function SkillDetailFundamental({ skill }: { skill: HabilidadeFundamental }) {
   const primaryGrade = (skill.anos_aplicaveis[0] ?? skill.ano)[0];
   const gradeSlug = `${primaryGrade}-ano`;
   const groupLabel = skill.unidade_tematica ? "unidade temática" : "campo de atuação";
+  const groupArticle = skill.unidade_tematica ? "desta" : "deste";
 
   return (
     <article className="bncc-skill-page">
@@ -251,7 +252,7 @@ function SkillDetailFundamental({ skill }: { skill: HabilidadeFundamental }) {
         {related.length > 0 && (
           <section className="bncc-related" aria-labelledby="related-title">
             <div className="bncc-section-heading">
-              <div><span>Estrutura curricular</span><h2 id="related-title">Outras habilidades deste {groupLabel}</h2></div>
+              <div><span>Estrutura curricular</span><h2 id="related-title">Outras habilidades {groupArticle} {groupLabel}</h2></div>
               <a href={`${basePath}/${gradeSlug}`}>Ver todas do {skill.ano} <ArrowRight size={16} /></a>
             </div>
             <div className="bncc-related-grid">
@@ -280,6 +281,12 @@ function SkillDetailMedio({ skill }: { skill: HabilidadeMedio }) {
   const related = getRelatedSkillsMedio(skill);
   const basePath = `/bncc/ensino-medio/${componenteMedioSlug(skill.componente)}`;
   const competenciasLabel = skill.competencias_especificas.length > 1 ? "Competências específicas" : "Competência específica";
+  // Rótulo do site (não o título oficial do PDF): o documento vinculado em skill.documento_url é o
+  // PDF consolidado (BNCC_EI_EF_110518_versaofinal_site.pdf), cujo nome cita só Educação Infantil e
+  // Ensino Fundamental, mas que também contém o capítulo do Ensino Médio (sumário do próprio PDF:
+  // "5. A ETAPA DO ENSINO MÉDIO", p. 461; confirmado também no texto da Apresentação, p. 5).
+  // skill.versao_fonte (dado importado) não é alterado — só este rótulo de exibição.
+  const fonteLabelMedio = "BNCC (documento consolidado) — Ensino Médio";
 
   return (
     <article className="bncc-skill-page">
@@ -323,7 +330,7 @@ function SkillDetailMedio({ skill }: { skill: HabilidadeMedio }) {
           <aside className="bncc-source-panel" id="fonte">
             <span>Fonte primária</span>
             <h2>Base Nacional Comum Curricular</h2>
-            <p>Ministério da Educação · {skill.versao_fonte}</p>
+            <p>Ministério da Educação · {fonteLabelMedio}</p>
             <dl><div><dt>Página</dt><dd>{skill.pagina_fonte}</dd></div><div><dt>Classificação</dt><dd>Dado oficial</dd></div></dl>
           </aside>
         </div>

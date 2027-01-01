@@ -65,8 +65,10 @@ export default function Filters({
             onQueryChange={(value) => onChange("school", value)}
             onSelect={onSchoolSelect}
             index={options.schools}
-            placeholder="Digite o nome — escolha a sugestão para selecionar uma escola específica"
+            placeholder="Digite o nome da escola"
+            describedBy="school-search-hint"
           />
+          <p id="school-search-hint" className="filter-hint">Escolha uma sugestão da lista para selecionar uma escola específica.</p>
         </div>
         <SelectFilter label="Série/Ano" value={filters.series} options={options.series} onChange={(value) => onChange("series", value)} />
         <SelectFilter label="Componente" value={filters.component} options={options.components} onChange={(value) => onChange("component", value)} />

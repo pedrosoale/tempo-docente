@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ArrowUpRight, EyeOff, Lock, ShieldCheck } from "lucide-react";
 
 const CONTACT_EMAIL = "tempodocente@gmail.com";
 const CLOUDFLARE_PRIVACY_URL = "https://www.cloudflare.com/privacypolicy/";
@@ -30,15 +29,39 @@ export default function PrivacidadePage() {
           <div className="section-kicker"><span /> Privacidade</div>
           <h1>Privacidade</h1>
           <p className="privacidade-lede">
-            O Tempo Docente é uma ferramenta gratuita de consulta à BNCC e a resultados do SARESP, sem cadastro e
-            sem login. Esta página explica, em linguagem simples, que métricas agregadas são utilizadas, para quê,
-            e quais compromissos o projeto assume sobre o que não é — nem será — enviado nessas métricas.
+            O Tempo Docente é uma ferramenta gratuita de consulta à <strong>BNCC</strong>, à{" "}
+            <strong>BNCC Computação</strong>, ao <strong>SAEB</strong> e ao <strong>SARESP</strong>. Não exige
+            cadastro nem login: você digita uma busca ou escolhe uma escola, e o site mostra o resultado na hora.
           </p>
-          <p className="privacidade-lede">
-            <strong>
-              No domínio tempodocente.com.br, o Cloudflare Web Analytics está ativo por injeção automática da
-              infraestrutura da Cloudflare. Os eventos próprios de métricas do Tempo Docente ainda não existem.
-            </strong>
+          <p className="privacidade-lede">Esta página explica o que acontece quando você usa o site.</p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container privacidade-prose">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">Busca</span>
+              <h2>Buscas, filtros e o endereço da página</h2>
+            </div>
+          </div>
+          <p>Usamos o termo que você digita para mostrar os resultados da busca.</p>
+          <p>
+            Na BNCC e na BNCC Computação, esse termo fica no próprio endereço da página (por exemplo,{" "}
+            <code>/bncc?q=frações</code>). No SARESP, a escola e os filtros que você escolhe também ficam no
+            endereço (por exemplo, <code>/saresp?busca=...&escola=...</code>). Quando isso acontece, essa
+            informação pode ficar guardada no histórico do seu navegador e acompanha o link se você copiá-lo e
+            enviar para alguém — quem receber verá o mesmo termo de busca ou a mesma escola. No SAEB, a escolha
+            de município e escola não aparece no endereço da página.
+          </p>
+          <p>
+            Em qualquer um desses casos, a infraestrutura que hospeda o site (a Cloudflare) processa o endereço
+            completo da página para atender ao seu pedido.
+          </p>
+          <p>
+            Os textos e resultados exibidos vêm de fontes oficiais, como o MEC para a BNCC e a BNCC Computação,
+            o Inep para o SAEB e a Secretaria da Educação do Estado de São Paulo para o SARESP, e são os mesmos
+            para qualquer visitante.
           </p>
         </div>
       </section>
@@ -48,160 +71,51 @@ export default function PrivacidadePage() {
           <div className="section-heading">
             <div>
               <span className="section-kicker">Métricas</span>
-              <h2>O que é medido</h2>
+              <h2>Medição de uso (Cloudflare Web Analytics)</h2>
             </div>
           </div>
           <p>
-            Há três camadas distintas de medição envolvidas neste site. Vale separá-las porque possuem origens,
-            finalidades e níveis de controle diferentes:
+            O site usa o Cloudflare Web Analytics, inserido automaticamente pela Cloudflare (a mesma empresa que
+            hospeda o Tempo Docente), sem que o projeto precise escrever ou manter esse código. Enquanto você
+            navega, o navegador envia ao Cloudflare medições de visita à página e de desempenho (como o tempo de
+            carregamento); a Cloudflare apresenta essas medições como estatísticas num painel.
           </p>
-          <ul className="privacidade-list">
-            <li>
-              <ShieldCheck size={18} aria-hidden="true" />
-              <span>
-                <strong>Métricas operacionais da infraestrutura.</strong> Como o site é servido através da
-                Cloudflare, a infraestrutura dela pode produzir métricas agregadas sobre requisições e tráfego.
-                Isso decorre do próprio funcionamento da hospedagem.
-              </span>
-            </li>
-            <li>
-              <ShieldCheck size={18} aria-hidden="true" />
-              <span>
-                <strong>Cloudflare Web Analytics — ativo.</strong> No domínio tempodocente.com.br, um pequeno
-                script de medição é inserido automaticamente na borda da rede da Cloudflare, pela configuração da
-                zona, quando a página é entregue ao navegador. Ele mede visualizações de páginas e indicadores de
-                desempenho (como a velocidade de carregamento) e envia esses dados ao endereço /cdn-cgi/rum, no
-                próprio domínio. Esse script{" "}
-                <strong>não está incorporado manualmente ao repositório do projeto</strong>: por isso não aparece
-                nas versões de teste, que ficam fora da zona da Cloudflare.
-              </span>
-            </li>
-            <li>
-              <ShieldCheck size={18} aria-hidden="true" />
-              <span>
-                <strong>Eventos próprios do Tempo Docente — ainda não existem.</strong> Medições específicas das
-                ferramentas (por exemplo, o uso de um filtro ou a exportação de um relatório) não estão
-                implementadas. Continuam sendo apenas uma possibilidade futura e não devem ser confundidas com o
-                Cloudflare Web Analytics descrito acima.
-              </span>
-            </li>
-          </ul>
           <p>
-            Os relatórios agregados do Cloudflare Web Analytics descrevem o uso coletivo do site e não têm a
-            finalidade de identificar uma pessoa específica.
+            Segundo a própria documentação da Cloudflare, o Web Analytics <strong>não registra os parâmetros do
+            endereço</strong> (a parte depois do <code>?</code>, como o termo buscado ou o filtro escolhido) —
+            isso é separado do processamento técnico do endereço completo pela hospedagem, descrito acima.
+          </p>
+          <p>
+            O Tempo Docente ainda não tem uma medição própria (por exemplo, para saber quantas vezes um filtro
+            específico foi usado).
           </p>
         </div>
       </section>
 
-      <section className="section privacidade-limits">
+      <section className="section">
         <div className="container privacidade-prose">
           <div className="section-heading">
             <div>
               <span className="section-kicker">Limites</span>
-              <h2>O que o Tempo Docente não faz</h2>
+              <h2>Cookies e o que o Tempo Docente não faz</h2>
             </div>
           </div>
           <p>
-            Estes são os compromissos que dependem de decisões do próprio Tempo Docente. Valem hoje e
-            continuarão valendo caso os eventos próprios de produto venham a existir. O Tempo Docente:
-          </p>
-          <ul className="privacidade-list">
-            <li><Lock size={18} aria-hidden="true" /> Não exige cadastro ou login para usar qualquer ferramenta</li>
-            <li><EyeOff size={18} aria-hidden="true" /> Não exibe publicidade nem faz remarketing</li>
-            <li><EyeOff size={18} aria-hidden="true" /> Não cria nem pretende criar perfis individuais de visitantes</li>
-            <li><Lock size={18} aria-hidden="true" /> Não usa nem pretende usar cookies de analytics</li>
-            <li><EyeOff size={18} aria-hidden="true" /> Não incluirá o texto livre digitado nas buscas nos eventos próprios de métricas do produto</li>
-            <li><EyeOff size={18} aria-hidden="true" /> Não incluirá nome ou código de escola nos eventos próprios de métricas do produto</li>
-            <li><Lock size={18} aria-hidden="true" /> Não criará identificador persistente de visitante nos eventos próprios de métricas do produto</li>
-            <li><EyeOff size={18} aria-hidden="true" /> Não usa nem pretende usar técnicas de fingerprinting (identificação indireta por características do navegador ou do dispositivo)</li>
-          </ul>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container privacidade-prose">
-          <div className="section-heading">
-            <div>
-              <span className="section-kicker">Infraestrutura</span>
-              <h2>Funcionamento normal do site</h2>
-            </div>
-          </div>
-          <p>
-            Como qualquer site na internet, entregar as páginas do Tempo Docente exige que a infraestrutura que o
-            hospeda — a Cloudflare — processe informações técnicas de cada solicitação, como o endereço IP de
-            origem, para entregar as páginas, manter a segurança, detectar abusos e operar a infraestrutura. Isso
-            faz parte do funcionamento normal de qualquer site.
+            O próprio código do Tempo Docente não grava cookies de publicidade ou de rastreamento, não exibe
+            publicidade, não cria perfis individuais de visitantes e não usa técnicas de identificação indireta
+            pelo navegador ou aparelho (fingerprinting). Também não vende nem compartilha dados de uso com
+            terceiros para fins comerciais.
           </p>
           <p>
-            Entre essas informações técnicas estão a URL solicitada e o caminho da requisição. Isso é relevante
-            porque algumas funcionalidades usam a própria URL para funcionar: a busca da BNCC aparece como
-            parâmetro no endereço da página, e a consulta de uma escola no SARESP carrega um arquivo de dados cujo
-            caminho contém o código dessa escola. Ou seja, a infraestrutura necessariamente processa esses
-            endereços para entregar o conteúdo — o Tempo Docente não tem como impedir isso, e não seria correto
-            prometer o contrário.
+            Isso não cobre o que a infraestrutura de hospedagem (Cloudflare) possa usar por conta própria, como
+            cookies técnicos de segurança — não confirmamos esse ponto. Para isso, e para o prazo de retenção dos
+            dados técnicos e das medições, consulte a{" "}
+            <a className="text-link" href={CLOUDFLARE_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+              Política de Privacidade da Cloudflare
+            </a>
+            .
           </p>
-          <p>
-            O tratamento dessas informações técnicas e seus períodos de retenção seguem as políticas da própria
-            Cloudflare, descritas na política de privacidade dela (link na seção seguinte). O Tempo Docente não
-            define esses prazos.
-          </p>
-          <p>
-            Esse processamento técnico de infraestrutura é diferente dos eventos próprios de produto, que ainda
-            não existem. O compromisso do projeto está no que ele decide enviar: caso esses eventos passem a
-            existir, não incluirão o texto livre de busca, nem nome ou código de escola, nem identificador
-            persistente de visitante. O projeto também não pretende usar o endereço IP para criar perfis
-            individuais nem para identificar professores.
-          </p>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container privacidade-prose">
-          <div className="section-heading">
-            <div>
-              <span className="section-kicker">Uso</span>
-              <h2>Para que essas informações são usadas</h2>
-            </div>
-          </div>
-          <p>
-            As métricas agregadas disponibilizadas ao Tempo Docente pelo Cloudflare Web Analytics são usadas pelo
-            projeto para orientar melhorias no conteúdo, na navegação, no desempenho e nas ferramentas — por
-            exemplo, entender quais páginas merecem mais atenção.
-          </p>
-          <p>
-            O processamento técnico realizado pela infraestrutura da Cloudflare também atende à entrega das
-            páginas, à segurança, à operação do serviço e à prevenção de abusos, conforme explicado acima.
-          </p>
-          <p>
-            Nada disso é usado pelo Tempo Docente para publicidade, venda a terceiros ou qualquer forma de
-            identificação individual.
-          </p>
-          <p>
-            Se, no futuro, o Tempo Docente passar a medir também interações específicas dentro das ferramentas
-            (como o uso de um filtro ou a exportação de um relatório), essas medições seguirão os mesmos limites
-            descritos nesta página — sempre agregadas, sem texto livre, sem identificação de escola e sem
-            identificador pessoal — e esta página será atualizada antes disso entrar em vigor.
-          </p>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container privacidade-prose">
-          <div className="section-heading">
-            <div>
-              <span className="section-kicker">Fornecedor</span>
-              <h2>Quem processa essas métricas</h2>
-            </div>
-          </div>
-          <p>
-            Quem processa essas métricas é a Cloudflare, a mesma empresa que hospeda o site — tanto as métricas
-            operacionais da infraestrutura quanto os dados do Cloudflare Web Analytics, que são enviados a um
-            endereço do próprio domínio. Você pode consultar a política de privacidade da Cloudflare no link
-            abaixo; ela também cobre o processamento técnico de infraestrutura descrito acima.
-          </p>
-          <a className="text-link" href={CLOUDFLARE_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-            Política de privacidade da Cloudflare <ArrowUpRight size={17} aria-hidden="true" />
-          </a>
+          <p>Usar o Tempo Docente continua sem exigir cadastro ou login.</p>
         </div>
       </section>
 
@@ -209,19 +123,14 @@ export default function PrivacidadePage() {
         <div className="container privacidade-prose">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">Contato e atualizações</span>
-              <h2>Dúvidas e mudanças nesta página</h2>
+              <span className="section-kicker">Contato</span>
+              <h2>Dúvidas</h2>
             </div>
           </div>
           <p>
             Dúvidas sobre esta página podem ser enviadas para <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
           </p>
-          <p>
-            Qualquer mudança relevante nas métricas descritas nesta página será refletida aqui. Em especial, se
-            o Tempo Docente passar a coletar eventos próprios de produto, esta página será atualizada antes de
-            isso entrar em vigor.
-          </p>
-          <p className="privacidade-updated">Última atualização: 30 de agosto de 2026.</p>
+          <p className="privacidade-updated">Última atualização: 1 de janeiro de 2027.</p>
         </div>
       </section>
     </>

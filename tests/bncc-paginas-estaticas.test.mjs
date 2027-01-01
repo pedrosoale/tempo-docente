@@ -23,6 +23,14 @@ const sha256 = (dados) => createHash("sha256").update(dados).digest("hex");
 // O React escapa & < > " ' desta forma no HTML.
 const esc = (texto) => texto.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
 
+// Rótulo de exibição aprovado para a seção "Fonte primária" das fichas do Ensino Médio
+// (app/(bncc-skill)/bncc/[codigo]/page.tsx, `fonteLabelMedio`): o documento citado em
+// `versao_fonte` nomeia só Educação Infantil e Ensino Fundamental, mas o PDF consolidado também
+// cobre o Ensino Médio (confirmado no sumário do próprio PDF). Só essa etapa troca o valor
+// literal do campo pelo rótulo; as demais continuam exigindo o texto de `versao_fonte` tal como
+// importado do catálogo.
+const ROTULO_FONTE_ENSINO_MEDIO = "BNCC (documento consolidado) — Ensino Médio";
+
 const fonte = readFileSync(new URL("lib/bncc/data.ts", RAIZ), "utf8");
 const arquivosDoCatalogo = [...fonte.matchAll(/from "@\/data\/bncc\/([^"]+\.json)"/g)].map((m) => m[1]);
 const registros = arquivosDoCatalogo.flatMap((arquivo) => JSON.parse(readFileSync(new URL(`data/bncc/${arquivo}`, RAIZ), "utf8")).registros);
@@ -87,8 +95,14 @@ test("cada página tem código, texto oficial, campos curriculares, título, des
     assert.ok(doc.includes(`<span aria-current="page">${r.codigo}</span>`), `${codigo}: aria-current ausente`);
     assert.ok(doc.includes('aria-label="Breadcrumb"'), `${codigo}: breadcrumb ausente`);
     if (r.pagina_fonte !== undefined && r.pagina_fonte !== null && String(r.pagina_fonte) !== "") assert.ok(doc.includes(esc(String(r.pagina_fonte))), `${codigo}: página da fonte`);
-    for (const campo of ["etapa", "componente", "ano", "unidade_tematica", "campo_atuacao", "campo_experiencia", "faixa_etaria", "versao_fonte"]) {
+    for (const campo of ["etapa", "componente", "ano", "unidade_tematica", "campo_atuacao", "campo_experiencia", "faixa_etaria"]) {
       if (typeof r[campo] === "string" && r[campo]) assert.ok(doc.includes(esc(r[campo])), `${codigo}: ${campo} ausente`);
+    }
+    // versao_fonte: rótulo aprovado no Ensino Médio, valor literal do catálogo nas demais etapas.
+    if (r.etapa === "Ensino Médio") {
+      assert.ok(doc.includes(esc(ROTULO_FONTE_ENSINO_MEDIO)), `${codigo}: rótulo da fonte do Ensino Médio ausente`);
+    } else if (typeof r.versao_fonte === "string" && r.versao_fonte) {
+      assert.ok(doc.includes(esc(r.versao_fonte)), `${codigo}: versao_fonte ausente`);
     }
     if (r.objeto_conhecimento) for (const linha of r.objeto_conhecimento.split("\n")) assert.ok(doc.includes(esc(linha)), `${codigo}: objeto de conhecimento`);
   }

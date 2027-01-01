@@ -11,13 +11,14 @@ interface SchoolComboboxProps {
   onSelect: (entry: SearchableIdentity) => void;
   index: SearchableIdentity[];
   placeholder?: string;
+  describedBy?: string;
 }
 
 // WAI-ARIA APG "combobox with listbox popup" pattern — replaces the old native <datalist>, which
 // always renders one <option> per school (~9.760 of them) into the DOM regardless of the typed
 // query; the browser only filters that list visually, so there's no way to cap what gets rendered.
 // This version renders only the top SCHOOL_MATCH_LIMIT matches, keyboard-navigable end to end.
-export default function SchoolCombobox({ id, query, onQueryChange, onSelect, index, placeholder }: SchoolComboboxProps) {
+export default function SchoolCombobox({ id, query, onQueryChange, onSelect, index, placeholder, describedBy }: SchoolComboboxProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const listboxId = `${id}-listbox`;
@@ -79,6 +80,7 @@ export default function SchoolCombobox({ id, query, onQueryChange, onSelect, ind
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-activedescendant={activeEntry ? `${listboxId}-${activeEntry.codesc}` : undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
         value={query}
         placeholder={placeholder}
