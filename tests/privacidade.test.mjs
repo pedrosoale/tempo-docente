@@ -151,13 +151,13 @@ test("has a clickable mailto link to the current contact address", () => {
   assert.match(html, mailtoPattern);
 });
 
-// ---- Marcador de data: presente nesta revisão local, não uma data concreta ----
+// ---- Data de publicação: preenchida com a data real, sem o marcador ----
 
-test("keeps the unfilled publication-date placeholder in this local revision, not a hardcoded date", () => {
-  assert.match(text, /Última atualização: \[preencher com a data de publicação\]\./);
-  // No concrete calendar date should appear where the placeholder is expected to be substituted
-  // on publish day (this is a local, unpublished revision).
-  assert.doesNotMatch(text, /Última atualização: \d{1,2} de \w+ de \d{4}/i);
+const DATA_PUBLICACAO = "1 de janeiro de 2027";
+
+test("has the publication date set for this release, and no unfilled placeholder remains", () => {
+  assert.match(text, new RegExp(`Última atualização: ${escapeRegex(DATA_PUBLICACAO)}\\.`));
+  assert.doesNotMatch(text, /preencher com a data de publicação/i);
 });
 
 // ---- Cuidados de redação preservados ----

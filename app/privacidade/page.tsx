@@ -130,7 +130,7 @@ export default function PrivacidadePage() {
           <p>
             Dúvidas sobre esta página podem ser enviadas para <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
           </p>
-          <p className="privacidade-updated">Última atualização: [preencher com a data de publicação].</p>
+          <p className="privacidade-updated">Última atualização: 1 de janeiro de 2027.</p>
         </div>
       </section>
     </>
