@@ -59,6 +59,7 @@ export default async function BnccHubPage({ searchParams }: BnccHubPageProps) {
   const params = await searchParams;
   const { q: query, avisos } = lerBuscaHub(params);
   const results = query ? filterSkills(getAllRegistros(), { query }) : [];
+  const resultsCountLabel = results.length.toLocaleString("pt-BR");
 
   // BNCC Computação (complemento oficial): consultada na biblioteca própria, nunca copiada para lib/bncc/data.ts,
   // e só quando há termo — sem busca nenhum resultado de Computação é calculado nem renderizado.
@@ -109,7 +110,7 @@ export default async function BnccHubPage({ searchParams }: BnccHubPageProps) {
           <div className="container">
             <div className="bncc-results-summary" aria-live="polite">
               <div>
-                <strong>{results.length}</strong>
+                <strong>{resultsCountLabel}</strong>
                 <span>{results.length === 1 ? "registro encontrado" : "registros encontrados"}</span>
               </div>
               <span>Busca em toda a BNCC importada</span>
@@ -126,7 +127,7 @@ export default async function BnccHubPage({ searchParams }: BnccHubPageProps) {
               <div className="bncc-curricular-cabecalho">
                 <h2 id="bncc-curricular-titulo">Resultados na BNCC curricular</h2>
                 <strong>
-                  {results.length} {results.length === 1 ? "registro" : "registros"}
+                  {resultsCountLabel} {results.length === 1 ? "registro" : "registros"}
                 </strong>
               </div>
 

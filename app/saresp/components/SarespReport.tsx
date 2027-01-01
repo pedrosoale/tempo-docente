@@ -408,7 +408,7 @@ export default function SarespReport() {
                 <Database size={19} />
               </span>
               <span>
-                <strong>{stateExecutiveRows.length}</strong>registros no recorte atual
+                <strong>{stateExecutiveRows.length.toLocaleString("pt-BR")}</strong> registros no recorte atual
               </span>
             </div>
             <div>
